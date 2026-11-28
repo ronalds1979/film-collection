@@ -82,3 +82,9 @@
 **Vulnerability:** `apps/web/src/utils/helpers.ts` (`isPrivateOrLoopbackHost`) lacked the IPv6 hex-normalized (`::7f00:1`), 6to4/Teredo/documentation (`2002::/16`, `2001::/32`, `2001:db8::/32`), site-local (`fec0::/10`), NAT64 (`64:ff9b::/96`), and `198.18.0.0/15` checks present in `apps/api/server/schemas/movie.js`, and checked `host.startsWith('fc')`/`'fd'` without requiring `:`.
 **Learning:** Duplicated SSRF validators across monorepo packages drift silently as new bypass classes are patched on the backend, and unguarded IPv6 prefix checks match legitimate public hostnames like `fc.example.com`.
 **Prevention:** Keep `apps/web/src/utils/helpers.ts` `isPrivateOrLoopbackHost` in full parity with `apps/api/server/schemas/movie.js` and always gate IPv6 prefix checks on `host.includes(':')`.
+
+
+## 2026-11-29 - Unbounded Multer Multipart Fields & Barcode Live-Lookup Fan-Out
+**Vulnerability:** `multer` configs (`upload`, `barcodeUpload`) in `apps/api/server/index.js` capped `fileSize` (10 MB) without bounding `files`, `fields`, `fieldSize`, or `parts`, and `GET /api/metadata/barcode?includeLive=true` queried unbounded `Edition` rows and fanned out `Promise.all(catalogMovies.map(lookupMetadata))`.
+**Learning:** `multer.single()` only restricts the file field while Busboy defaults to `fields: Infinity` (`1 MB` per text field), allowing multipart requests to bypass `express.json({ limit: '2mb' })`; similarly, un-capped `Promise.all` over DB matches amplifies one request into `2 * N` external API calls.
+**Prevention:** Always specify `files`, `fields`, `fieldSize`, and `parts` in Multer `limits`, and bound both DB match queries (`take`) and external API fan-out (`slice`) per request.

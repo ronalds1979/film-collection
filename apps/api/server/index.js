@@ -56,17 +56,26 @@ const imageFileFilter = (_req, file, callback) => {
   callback(err);
 };
 
+// 🛡️ Sentinel: Bound multipart file count, field count, field size, and total parts to prevent memory exhaustion via non-file form fields
+const MULTIPART_UPLOAD_LIMITS = {
+  fileSize: 10 * 1024 * 1024,
+  files: 1,
+  fields: 10,
+  fieldSize: 1024,
+  parts: 12,
+};
+
 // ⚡ Bolt: Keep cover uploads in memory to avoid disk write -> read -> unlink overhead
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: MULTIPART_UPLOAD_LIMITS,
   fileFilter: imageFileFilter,
 });
 
 // ⚡ Bolt: Keep barcode scans in memory to avoid disk write -> read -> unlink overhead
 const barcodeUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: MULTIPART_UPLOAD_LIMITS,
   fileFilter: imageFileFilter,
 });
 
@@ -931,10 +940,12 @@ app.get('/api/metadata/barcode', heavyEndpointLimiter, async (req, res, next) =>
       });
     }
 
+    // 🛡️ Sentinel: Cap barcode edition matches and outbound includeLive metadata fan-out per request
     const editions = await prisma.edition.findMany({
       where: { barcode },
       include: { movie: true },
       orderBy: { id: 'asc' },
+      take: 25,
     });
     const catalogMovies = Array.from(new Map(editions.map(({ movie }) => [movie.id, movie])).values());
 
@@ -958,7 +969,7 @@ app.get('/api/metadata/barcode', heavyEndpointLimiter, async (req, res, next) =>
       let results = catalogResults;
       let hasLiveResults = false;
       if (req.query.includeLive === 'true') {
-        const liveLookups = await Promise.all(catalogMovies.map((movie) => lookupMetadata(movie.title)));
+        const liveLookups = await Promise.all(catalogMovies.slice(0, 5).map((movie) => lookupMetadata(movie.title)));
         const liveResults = liveLookups
           .filter((lookup) => lookup.status === 200)
           .flatMap((lookup) => lookup.payload.results);

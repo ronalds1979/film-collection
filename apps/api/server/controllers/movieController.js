@@ -462,10 +462,12 @@ export const getBarcodeMetadata = async (req, res, next) => {
   }
 
   try {
+    // 🛡️ Sentinel: Cap barcode edition matches and outbound includeLive metadata fan-out per request
     const editions = await prisma.edition.findMany({
       where: { barcode },
       include: { movie: true },
       orderBy: { id: 'asc' },
+      take: 25,
     });
     const catalogMovies = Array.from(new Map(editions.map(({ movie }) => [movie.id, movie])).values());
 
@@ -489,7 +491,7 @@ export const getBarcodeMetadata = async (req, res, next) => {
       let results = catalogResults;
       let hasLiveResults = false;
       if (req.query?.includeLive === 'true') {
-        const liveLookups = await Promise.all(catalogMovies.map((movie) => lookupMetadata(movie.title)));
+        const liveLookups = await Promise.all(catalogMovies.slice(0, 5).map((movie) => lookupMetadata(movie.title)));
         const liveResults = liveLookups
           .filter((lookup) => lookup.status === 200)
           .flatMap((lookup) => lookup.payload.results);

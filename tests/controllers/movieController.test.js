@@ -338,3 +338,27 @@ test('GET /api/movies and /api/editions ignore non-integer or Infinity offset va
     await prisma.$disconnect().catch(() => {});
   }
 });
+
+test('POST /api/upload-cover rejects excessive multipart form fields with HTTP 400', async () => {
+  const { app, prisma } = await import('../../apps/api/server/index.js');
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const form = new FormData();
+    for (let i = 0; i < 15; i += 1) {
+      form.append(`field_${i}`, 'value');
+    }
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/upload-cover`, {
+      method: 'POST',
+      body: form,
+    });
+    assert.equal(response.status, 400);
+    const payload = await response.json();
+    assert.equal(payload.success, false);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await prisma.$disconnect().catch(() => {});
+  }
+});
