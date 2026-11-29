@@ -273,6 +273,8 @@ const MovieCarouselRow = memo(function MovieCarouselRow({ genre, movies, onSelec
   onSelect: (movie: Movie) => void;
 }) {
   const carouselRef = useRef<HTMLDivElement>(null);
+  const scrollRafRef = useRef<number | null>(null);
+  const checkLoadMoreRef = useRef(false);
   const [renderedCount, setRenderedCount] = useState(INITIAL_CAROUSEL_ITEMS);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
@@ -286,24 +288,51 @@ const MovieCarouselRow = memo(function MovieCarouselRow({ genre, movies, onSelec
     [movies, renderedCount],
   );
 
-  const updateScrollBounds = () => {
+  const loadMoreIfNeeded = useCallback(() => {
+    setRenderedCount((prev) => (prev < movies.length ? Math.min(prev + INITIAL_CAROUSEL_ITEMS, movies.length) : prev));
+  }, [movies.length]);
+
+  const updateScrollBounds = useCallback(() => {
     const el = carouselRef.current;
     if (!el) return;
-    setCanScrollLeft(el.scrollLeft > 4);
-    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  };
+    const { scrollLeft, clientWidth, scrollWidth } = el;
+    setCanScrollLeft(scrollLeft > 4);
+    setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 4);
+    if (checkLoadMoreRef.current) {
+      checkLoadMoreRef.current = false;
+      if (scrollLeft + clientWidth >= scrollWidth - 400) {
+        loadMoreIfNeeded();
+      }
+    }
+  }, [loadMoreIfNeeded]);
+
+  // ⚡ Bolt: Coalesce high-frequency scroll/resize geometry reads (scrollWidth/clientWidth)
+  // into a single requestAnimationFrame callback per frame instead of forcing layout per event.
+  const scheduleScrollBounds = useCallback((checkLoadMore = false) => {
+    if (checkLoadMore) checkLoadMoreRef.current = true;
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      updateScrollBounds();
+    });
+  }, [updateScrollBounds]);
+
+  const handleCarouselScroll = useCallback(() => {
+    scheduleScrollBounds(true);
+  }, [scheduleScrollBounds]);
 
   useEffect(() => {
     updateScrollBounds();
-    window.addEventListener('resize', updateScrollBounds);
-    return () => window.removeEventListener('resize', updateScrollBounds);
-  }, [visibleMovies.length]);
-
-  const loadMoreIfNeeded = () => {
-    if (renderedCount < movies.length) {
-      setRenderedCount((prev) => Math.min(prev + INITIAL_CAROUSEL_ITEMS, movies.length));
-    }
-  };
+    const handleResize = () => scheduleScrollBounds(false);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
+    };
+  }, [movies, visibleMovies.length, updateScrollBounds, scheduleScrollBounds]);
 
   const scrollBehavior = (): ScrollBehavior => (
     typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -364,13 +393,7 @@ const MovieCarouselRow = memo(function MovieCarouselRow({ genre, movies, onSelec
         ref={carouselRef}
         role="list"
         aria-label={`${genre.name} movies`}
-        onScroll={(event) => {
-          const el = event.currentTarget;
-          updateScrollBounds();
-          if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 400) {
-            loadMoreIfNeeded();
-          }
-        }}
+        onScroll={handleCarouselScroll}
         sx={{
           display: 'flex',
           gap: 1.5,
