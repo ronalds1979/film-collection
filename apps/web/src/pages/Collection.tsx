@@ -6,6 +6,7 @@ import ClearRounded from '@mui/icons-material/ClearRounded';
 import EditRounded from '@mui/icons-material/EditRounded';
 import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
+import FavoriteRounded from '@mui/icons-material/FavoriteRounded';
 import { Movie, Genre, Edition } from '../types';
 import { API_BASE, baseCollator } from '../utils/helpers';
 import { formatLabel, watchedOptions } from '../utils/constants';
@@ -182,7 +183,7 @@ const MoviePosterCard = memo(function MoviePosterCard({ movie, onSelect }: {
     >
       <Button
         onClick={() => onSelect(movie)}
-        aria-label={`Open details for ${movie.alternativeTitle || movie.title}`}
+        aria-label={`Open details for ${movie.alternativeTitle || movie.title}${movie.favorite ? ', favorite' : ''}`}
         sx={{
           display: 'block',
           width: '100%',
@@ -193,34 +194,62 @@ const MoviePosterCard = memo(function MoviePosterCard({ movie, onSelect }: {
           '&:focus-visible': { outline: '2px solid #8ab4ff', outlineOffset: -2 },
         }}
       >
-        {imageUrl ? (
-          <CardMedia
-            component="img"
-            image={imageUrl}
-            alt={`${movie.alternativeTitle || movie.title} cover`}
-            loading="lazy"
-            decoding="async"
-            onError={() => {
-              if (fallbackImage && imageUrl === primaryImage) setErroredSrc(primaryImage);
-              else if (imageUrl) setErroredSrc(imageUrl);
-            }}
-            sx={{ aspectRatio: '2 / 3', objectFit: 'cover', background: 'rgba(255,255,255,0.04)' }}
-          />
-        ) : (
-          <Box
-            sx={{
-              aspectRatio: '2 / 3',
-              display: 'grid',
-              placeItems: 'center',
-              p: 2,
-              textAlign: 'center',
-              color: 'text.secondary',
-              background: 'linear-gradient(145deg, rgba(138,180,255,0.18), rgba(18,28,46,0.9))',
-            }}
-          >
-            <Typography variant="h6" fontWeight={700}>{movie.alternativeTitle || movie.title}</Typography>
-          </Box>
-        )}
+        <Box sx={{ position: 'relative' }}>
+          {movie.favorite && (
+            <Box
+              aria-hidden="true"
+              sx={{
+                position: 'absolute',
+                top: 8,
+                right: 8,
+                zIndex: 1,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.5,
+                px: 0.75,
+                py: 0.25,
+                borderRadius: 999,
+                bgcolor: 'rgba(12, 22, 40, 0.86)',
+                border: '1px solid rgba(245, 183, 0, 0.45)',
+                color: 'secondary.main',
+                pointerEvents: 'none',
+              }}
+            >
+              <FavoriteRounded sx={{ fontSize: 14 }} />
+              <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.7rem', lineHeight: 1.2 }}>
+                Favorite
+              </Typography>
+            </Box>
+          )}
+          {imageUrl ? (
+            <CardMedia
+              component="img"
+              image={imageUrl}
+              alt={`${movie.alternativeTitle || movie.title} cover`}
+              loading="lazy"
+              decoding="async"
+              onError={() => {
+                if (fallbackImage && imageUrl === primaryImage) setErroredSrc(primaryImage);
+                else if (imageUrl) setErroredSrc(imageUrl);
+              }}
+              sx={{ aspectRatio: '2 / 3', objectFit: 'cover', background: 'rgba(255,255,255,0.04)' }}
+            />
+          ) : (
+            <Box
+              sx={{
+                aspectRatio: '2 / 3',
+                display: 'grid',
+                placeItems: 'center',
+                p: 2,
+                textAlign: 'center',
+                color: 'text.secondary',
+                background: 'linear-gradient(145deg, rgba(138,180,255,0.18), rgba(18,28,46,0.9))',
+              }}
+            >
+              <Typography variant="h6" fontWeight={700}>{movie.alternativeTitle || movie.title}</Typography>
+            </Box>
+          )}
+        </Box>
         <CardContent sx={{ p: 1.25, '&:last-child': { pb: 1.5 } }}>
           <Tooltip title={movie.alternativeTitle || movie.title}>
             <Typography fontWeight={700} noWrap>
