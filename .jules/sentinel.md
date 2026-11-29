@@ -88,3 +88,9 @@
 **Vulnerability:** `multer` configs (`upload`, `barcodeUpload`) in `apps/api/server/index.js` capped `fileSize` (10 MB) without bounding `files`, `fields`, `fieldSize`, or `parts`, and `GET /api/metadata/barcode?includeLive=true` queried unbounded `Edition` rows and fanned out `Promise.all(catalogMovies.map(lookupMetadata))`.
 **Learning:** `multer.single()` only restricts the file field while Busboy defaults to `fields: Infinity` (`1 MB` per text field), allowing multipart requests to bypass `express.json({ limit: '2mb' })`; similarly, un-capped `Promise.all` over DB matches amplifies one request into `2 * N` external API calls.
 **Prevention:** Always specify `files`, `fields`, `fieldSize`, and `parts` in Multer `limits`, and bound both DB match queries (`take`) and external API fan-out (`slice`) per request.
+
+
+## 2026-11-29 - Unvalidated Cover/Poster URLs in Collection Poster Cards
+**Vulnerability:** `apps/web/src/pages/Collection.tsx` (`MoviePosterCard`) passed `edition.frontCoverPath` and `movie.posterPath` directly to `<CardMedia component="img" image={...} />`, bypassing `resolvePosterUrl()`.
+**Learning:** Validating external/upload URLs only on intake (`AddMovie.tsx`) and backend schemas leaves catalog grid/carousel components exposed if legacy, imported, or directly edited DB records contain `http://`, protocol-relative `//`, or private/loopback URLs (especially in Vite dev mode without Express Helmet CSP).
+**Prevention:** Always pass DB-stored `frontCoverPath` and `posterPath` values through `resolvePosterUrl()` in every frontend display component.

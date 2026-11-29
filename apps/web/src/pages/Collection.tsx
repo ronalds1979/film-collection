@@ -8,7 +8,7 @@ import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import FavoriteRounded from '@mui/icons-material/FavoriteRounded';
 import { Movie, Genre, Edition } from '../types';
-import { API_BASE, baseCollator } from '../utils/helpers';
+import { API_BASE, baseCollator, resolvePosterUrl } from '../utils/helpers';
 import { formatLabel, watchedOptions } from '../utils/constants';
 
 function getEmptyStateCopy(collectionView: string, hasActiveFilters?: boolean): { message: string; showAddCta: boolean } {
@@ -154,9 +154,12 @@ const MoviePosterCard = memo(function MoviePosterCard({ movie, onSelect }: {
   movie: Movie;
   onSelect: (movie: Movie) => void;
 }) {
-  const coverPath = movie.editions?.find((edition) => edition.frontCoverPath)?.frontCoverPath;
-  const primaryImage = coverPath || movie.posterPath || '';
-  const fallbackImage = coverPath && movie.posterPath && coverPath !== movie.posterPath ? movie.posterPath : '';
+  const rawCoverPath = movie.editions?.find((edition) => edition.frontCoverPath)?.frontCoverPath;
+  // 🛡️ Sentinel: Validate DB-stored cover/poster URLs through resolvePosterUrl to block unsafe schemes and private/loopback targets
+  const coverPath = resolvePosterUrl(rawCoverPath, 'w500');
+  const safePosterPath = resolvePosterUrl(movie.posterPath, 'w500');
+  const primaryImage = coverPath || safePosterPath || '';
+  const fallbackImage = coverPath && safePosterPath && coverPath !== safePosterPath ? safePosterPath : '';
   const [erroredSrc, setErroredSrc] = useState<string | null>(null);
 
   const imageUrl = erroredSrc === primaryImage
