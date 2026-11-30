@@ -110,6 +110,123 @@ const MetadataResultCard = memo(function MetadataResultCard({
   );
 });
 
+const PACKAGING_FIELDS = [
+  ['steelbook', 'Steelbook'],
+  ['slipcover', 'Slipcover'],
+  ['digibook', 'Digibook'],
+  ['booklet', 'Booklet'],
+  ['posterIncluded', 'Poster included'],
+] as const;
+
+const EXTERNAL_LINK_FIELDS = [
+  ['imdbUrl', 'IMDb link', 'https://www.imdb.com/title/...', 'IMDb'],
+  ['tmdbUrl', 'TMDb link', 'https://www.themoviedb.org/movie/...', 'TMDb'],
+] as const;
+
+// ⚡ Bolt: Memoize packaging checkboxes and external-links accordion so typing in unrelated
+// AddMovie text fields skips re-rendering 5 Checkboxes, an Accordion, 3 TextFields, and 2 URL parses per keystroke.
+const PackagingFields = memo(function PackagingFields({
+  steelbook,
+  slipcover,
+  digibook,
+  booklet,
+  posterIncluded,
+  onFieldChange,
+}: {
+  steelbook: boolean;
+  slipcover: boolean;
+  digibook: boolean;
+  booklet: boolean;
+  posterIncluded: boolean;
+  onFieldChange: (field: string, value: boolean) => void;
+}) {
+  const values = { steelbook, slipcover, digibook, booklet, posterIncluded };
+  return (
+    <>
+      <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 0.5 }}>
+        Packaging &amp; inclusions
+      </Typography>
+      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+        {PACKAGING_FIELDS.map(([field, label]) => (
+          <FormControlLabel
+            key={field}
+            control={
+              <Checkbox
+                checked={values[field]}
+                onChange={(event) => onFieldChange(field, event.target.checked)}
+              />
+            }
+            label={label}
+          />
+        ))}
+      </Stack>
+    </>
+  );
+});
+
+const ExternalLinksAccordion = memo(function ExternalLinksAccordion({
+  imdbId,
+  imdbUrl,
+  tmdbUrl,
+  onFieldChange,
+}: {
+  imdbId: string;
+  imdbUrl: string;
+  tmdbUrl: string;
+  onFieldChange: (field: string, value: string) => void;
+}) {
+  const values = { imdbId, imdbUrl, tmdbUrl };
+  return (
+    <Accordion sx={{ width: '100%', background: 'rgba(11,19,33,0.75)' }}>
+      <AccordionSummary expandIcon={<ExpandMoreRounded />}>
+        <Stack direction="row" alignItems="center" spacing={1.5} flexWrap="wrap" useFlexGap>
+          <Box>
+            <Typography fontWeight={600}>External IDs and links (optional)</Typography>
+            <Typography variant="caption" color="text.secondary">
+              Usually filled automatically when you apply a metadata match.
+            </Typography>
+          </Box>
+          {(imdbId || imdbUrl || tmdbUrl) && (
+            <Chip size="small" color="primary" variant="outlined" label="Linked" />
+          )}
+        </Stack>
+      </AccordionSummary>
+      <AccordionDetails>
+        <Grid container spacing={2}>
+          <Grid item xs={12} md={4}>
+            <TextField fullWidth label="IMDb title ID" placeholder="e.g. tt0133093" value={imdbId} onChange={(event) => onFieldChange('imdbId', event.target.value)} />
+          </Grid>
+          {EXTERNAL_LINK_FIELDS.map(([field, label, placeholder, provider]) => {
+            const safeUrl = resolveSafeExternalUrl(values[field]);
+            return (
+              <Grid item xs={12} md={4} key={field}>
+                <TextField
+                  fullWidth
+                  label={label}
+                  placeholder={placeholder}
+                  value={values[field]}
+                  onChange={(event) => onFieldChange(field, event.target.value)}
+                  InputProps={safeUrl ? {
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <Tooltip title={`Open ${provider} page in new tab`}>
+                          <IconButton component="a" href={safeUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open ${provider} page in new tab`} edge="end" size="small">
+                            <OpenInNewRounded fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </InputAdornment>
+                    ),
+                  } : undefined}
+                />
+              </Grid>
+            );
+          })}
+        </Grid>
+      </AccordionDetails>
+    </Accordion>
+  );
+});
+
 export function AddMoviePage() {
   const { movieId } = useParams();
   const [searchParams] = useSearchParams();
@@ -1253,81 +1370,22 @@ export function AddMoviePage() {
               <TextField fullWidth label="Estimated value" type="number" value={form.estimatedValue} onChange={(event) => updateForm('estimatedValue', event.target.value)} InputProps={{ startAdornment: <InputAdornment position="start">€</InputAdornment> }} />
             </Grid>
             <Grid item xs={12}>
-              <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 0.5 }}>
-                Packaging &amp; inclusions
-              </Typography>
-              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-                {([
-                  ['steelbook', 'Steelbook'],
-                  ['slipcover', 'Slipcover'],
-                  ['digibook', 'Digibook'],
-                  ['booklet', 'Booklet'],
-                  ['posterIncluded', 'Poster included'],
-                ] as const).map(([field, label]) => (
-                  <FormControlLabel
-                    key={field}
-                    control={
-                      <Checkbox
-                        checked={Boolean(form[field])}
-                        onChange={(event) => updateForm(field, event.target.checked)}
-                      />
-                    }
-                    label={label}
-                  />
-                ))}
-              </Stack>
+              <PackagingFields
+                steelbook={Boolean(form.steelbook)}
+                slipcover={Boolean(form.slipcover)}
+                digibook={Boolean(form.digibook)}
+                booklet={Boolean(form.booklet)}
+                posterIncluded={Boolean(form.posterIncluded)}
+                onFieldChange={updateForm}
+              />
             </Grid>
             <Grid item xs={12}>
-              <Accordion sx={{ width: '100%', background: 'rgba(11,19,33,0.75)' }}>
-                <AccordionSummary expandIcon={<ExpandMoreRounded />}>
-                  <Stack direction="row" alignItems="center" spacing={1.5} flexWrap="wrap" useFlexGap>
-                    <Box>
-                      <Typography fontWeight={600}>External IDs and links (optional)</Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        Usually filled automatically when you apply a metadata match.
-                      </Typography>
-                    </Box>
-                    {(form.imdbId || form.imdbUrl || form.tmdbUrl) && (
-                      <Chip size="small" color="primary" variant="outlined" label="Linked" />
-                    )}
-                  </Stack>
-                </AccordionSummary>
-                <AccordionDetails>
-                  <Grid container spacing={2}>
-                    <Grid item xs={12} md={4}>
-                      <TextField fullWidth label="IMDb title ID" placeholder="e.g. tt0133093" value={form.imdbId} onChange={(event) => updateForm('imdbId', event.target.value)} />
-                    </Grid>
-                    {([
-                      ['imdbUrl', 'IMDb link', 'https://www.imdb.com/title/...', 'IMDb'],
-                      ['tmdbUrl', 'TMDb link', 'https://www.themoviedb.org/movie/...', 'TMDb'],
-                    ] as const).map(([field, label, placeholder, provider]) => {
-                      const safeUrl = resolveSafeExternalUrl(form[field]);
-                      return (
-                        <Grid item xs={12} md={4} key={field}>
-                          <TextField
-                            fullWidth
-                            label={label}
-                            placeholder={placeholder}
-                            value={form[field]}
-                            onChange={(event) => updateForm(field, event.target.value)}
-                            InputProps={safeUrl ? {
-                              endAdornment: (
-                                <InputAdornment position="end">
-                                  <Tooltip title={`Open ${provider} page in new tab`}>
-                                    <IconButton component="a" href={safeUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open ${provider} page in new tab`} edge="end" size="small">
-                                      <OpenInNewRounded fontSize="small" />
-                                    </IconButton>
-                                  </Tooltip>
-                                </InputAdornment>
-                              ),
-                            } : undefined}
-                          />
-                        </Grid>
-                      );
-                    })}
-                  </Grid>
-                </AccordionDetails>
-              </Accordion>
+              <ExternalLinksAccordion
+                imdbId={form.imdbId}
+                imdbUrl={form.imdbUrl}
+                tmdbUrl={form.tmdbUrl}
+                onFieldChange={updateForm}
+              />
             </Grid>
             <Grid item xs={12}>
               <TextField fullWidth multiline minRows={2} label="Edition notes" value={form.editionNotes} onChange={(event) => updateForm('editionNotes', event.target.value)} />
