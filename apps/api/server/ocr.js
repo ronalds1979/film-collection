@@ -58,10 +58,27 @@ export const ALLOWED_SHARP_FORMATS = new Set([
   'heif',
 ]);
 
+// 🛡️ Sentinel: Cap per-axis image dimensions alongside limitInputPixels to block extreme-aspect-ratio decompression DoS
+export const MAX_IMAGE_DIMENSION = 16_384;
+
+export const isSupportedSharpMetadata = (meta) => Boolean(
+  meta
+  && meta.format
+  && ALLOWED_SHARP_FORMATS.has(meta.format)
+  && Number.isInteger(meta.width)
+  && Number.isInteger(meta.height)
+  && meta.width >= 1
+  && meta.height >= 1
+  && meta.width <= MAX_IMAGE_DIMENSION
+  && meta.height <= MAX_IMAGE_DIMENSION,
+);
+
 export const preprocessBarcodeImage = async (imagePath) => {
   const meta = await sharp(imagePath, { failOn: 'error', limitInputPixels: 25_000_000 }).metadata();
-  if (!meta.format || !ALLOWED_SHARP_FORMATS.has(meta.format)) {
-    throw new Error('Unsupported image format for barcode preprocessing.');
+  if (!isSupportedSharpMetadata(meta)) {
+    const err = new Error('Unsupported image format or dimensions for barcode preprocessing.');
+    err.status = 415;
+    throw err;
   }
   const image = sharp(imagePath, { failOn: 'error', limitInputPixels: 25_000_000 })
     .rotate()
@@ -194,6 +211,12 @@ const detectBarcodeFromBuffer = (data, info) => {
 };
 
 export const detectBarcode = async (imagePath) => {
+  const meta = await sharp(imagePath, { failOn: 'error', limitInputPixels: 25_000_000 }).metadata();
+  if (!isSupportedSharpMetadata(meta)) {
+    const err = new Error('Unsupported image format or dimensions for barcode detection.');
+    err.status = 415;
+    throw err;
+  }
   // ⚡ Bolt: Decode, resize, grayscale, and normalize once at 2000x1600 max instead of 4000x3200
   const { data, info } = await sharp(imagePath, { failOn: 'error', limitInputPixels: 25_000_000 })
     .rotate()
@@ -209,8 +232,10 @@ export const detectBarcode = async (imagePath) => {
 
 export const recognizeBarcode = async (imagePath) => {
   const meta = await sharp(imagePath, { failOn: 'error', limitInputPixels: 25_000_000 }).metadata();
-  if (!meta.format || !ALLOWED_SHARP_FORMATS.has(meta.format)) {
-    throw new Error('Unsupported image format for barcode scan.');
+  if (!isSupportedSharpMetadata(meta)) {
+    const err = new Error('Unsupported image format or dimensions for barcode scan.');
+    err.status = 415;
+    throw err;
   }
   // ⚡ Bolt: Decode image once and reuse raw grayscale buffer for OCR fallback if ZXing fails
   const { data: rawData, info } = await sharp(imagePath, { failOn: 'error', limitInputPixels: 25_000_000 })
