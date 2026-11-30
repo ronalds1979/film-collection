@@ -776,8 +776,15 @@ export function AddMoviePage() {
         throw new Error(result.message || (isEditing ? 'Unable to save changes.' : 'Unable to save the movie.'));
       }
       if (isEditing) {
+        const savedTitle = form.title.trim();
         setIsDirty(false);
-        navigate('/collection');
+        navigate('/collection', {
+          state: {
+            savedMessage: savedTitle
+              ? `Changes to “${savedTitle}” were saved.`
+              : 'Changes were saved to your collection.',
+          },
+        });
         return;
       }
       const savedTitle = form.title.trim();

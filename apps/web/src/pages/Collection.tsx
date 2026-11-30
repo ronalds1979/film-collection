@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useState, useMemo, useRef, useDeferredValue } from 'react';
 import { Box, Button, Card, CardActionArea, CardContent, CardMedia, Chip, CircularProgress, Container, FormControl, InputAdornment, InputLabel, MenuItem, Paper, Select, SelectChangeEvent, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography, Alert, IconButton, useMediaQuery, useTheme } from '@mui/material';
-import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearRounded from '@mui/icons-material/ClearRounded';
 import EditRounded from '@mui/icons-material/EditRounded';
@@ -651,7 +651,20 @@ export function CollectionPage() {
   const [displayMode, setDisplayMode] = useState<'table' | 'carousel'>('table');
   const [visibleCount, setVisibleCount] = useState(COLLECTION_PAGE_SIZE);
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
+  const [savedBanner, setSavedBanner] = useState<string | null>(() => {
+    const state = location.state as { savedMessage?: string } | null;
+    return typeof state?.savedMessage === 'string' ? state.savedMessage : null;
+  });
+
+  useEffect(() => {
+    const state = location.state as { savedMessage?: string } | null;
+    if (typeof state?.savedMessage === 'string') {
+      setSavedBanner(state.savedMessage);
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }
+  }, [location.pathname, location.search, location.state, navigate]);
   const theme = useTheme();
   // ⚡ Bolt: Mount only the active viewport representation (table on md+, cards on <md) instead of rendering both
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'), { noSsr: true });
@@ -906,6 +919,17 @@ export function CollectionPage() {
             Export catalog JSON
           </Button>
         </Stack>
+
+        {savedBanner && (
+          <Alert
+            severity="success"
+            role="status"
+            aria-live="polite"
+            onClose={() => setSavedBanner(null)}
+          >
+            {savedBanner}
+          </Alert>
+        )}
 
         <Paper sx={{ p: { xs: 1.5, sm: 2 }, borderRadius: 3, background: 'rgba(18,28,46,0.9)' }}>
           <Stack direction="row" spacing={1.5} useFlexGap flexWrap="wrap" alignItems="center">
