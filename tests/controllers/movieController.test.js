@@ -219,6 +219,9 @@ test('frontend URL helpers reject HTTP, credentials, private hosts, and upload t
   assert.equal(resolvePosterUrl('https://user:pass@example.com/poster.jpg'), '');
   assert.equal(resolvePosterUrl('https://127.0.0.1/poster.jpg'), '');
   assert.equal(resolvePosterUrl('/uploads/../api/export'), '');
+  assert.equal(resolvePosterUrl('/uploads/CON.jpg'), '');
+  assert.equal(resolvePosterUrl('/uploads/cover.jpg:ads'), '');
+  assert.equal(resolvePosterUrl('/uploads/cover.svg'), '');
   assert.equal(resolvePosterUrl('//evil.example/poster.jpg'), '');
 
   assert.equal(resolveSafeExternalUrl('https://www.imdb.com/title/tt0133093/'), 'https://www.imdb.com/title/tt0133093/');
@@ -291,6 +294,8 @@ test('Host header allowlist blocks DNS rebinding hosts and allows loopback hosts
     assert.equal(await requestWithHost(`rebind.attacker.example:${address.port}`), 403);
     assert.equal(await requestWithHost(`localhost.attacker.example:${address.port}`), 403);
     assert.equal(await requestWithHost(`evil@127.0.0.1:${address.port}`), 403);
+    assert.equal(await requestWithHost(`localhost:${address.port}?rebind=1`), 403);
+    assert.equal(await requestWithHost(`localhost:${address.port}#frag`), 403);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await prisma.$disconnect().catch(() => {});
@@ -357,6 +362,47 @@ test('POST /api/upload-cover rejects excessive multipart form fields with HTTP 4
     assert.equal(response.status, 400);
     const payload = await response.json();
     assert.equal(payload.success, false);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await prisma.$disconnect().catch(() => {});
+  }
+});
+
+test('POST /api/upload-cover and /api/barcode/read reject extreme-dimension images with HTTP 415', async () => {
+  const { app, prisma } = await import('../../apps/api/server/index.js');
+  const { isSupportedSharpMetadata, MAX_IMAGE_DIMENSION } = await import('../../apps/api/server/ocr.js');
+  const { default: sharp } = await import('../../apps/api/node_modules/sharp/lib/index.js');
+
+  assert.equal(isSupportedSharpMetadata({ format: 'png', width: 100, height: 100 }), true);
+  assert.equal(isSupportedSharpMetadata({ format: 'png', width: 1, height: MAX_IMAGE_DIMENSION + 1 }), false);
+  assert.equal(isSupportedSharpMetadata({ format: 'svg', width: 100, height: 100 }), false);
+
+  const extremePng = await sharp({
+    create: { width: 1, height: MAX_IMAGE_DIMENSION + 100, channels: 3, background: { r: 255, g: 255, b: 255 } },
+  }).png().toBuffer();
+
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+
+    const coverForm = new FormData();
+    coverForm.append('slot', 'front');
+    coverForm.append('image', new Blob([extremePng], { type: 'image/png' }), 'tall.png');
+    const coverRes = await fetch(`http://127.0.0.1:${address.port}/api/upload-cover`, {
+      method: 'POST',
+      body: coverForm,
+    });
+    assert.equal(coverRes.status, 415);
+
+    const barcodeForm = new FormData();
+    barcodeForm.append('image', new Blob([extremePng], { type: 'image/png' }), 'tall.png');
+    const barcodeRes = await fetch(`http://127.0.0.1:${address.port}/api/barcode/read`, {
+      method: 'POST',
+      body: barcodeForm,
+    });
+    assert.equal(barcodeRes.status, 415);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await prisma.$disconnect().catch(() => {});

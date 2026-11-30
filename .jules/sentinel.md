@@ -94,3 +94,15 @@
 **Vulnerability:** `apps/web/src/pages/Collection.tsx` (`MoviePosterCard`) passed `edition.frontCoverPath` and `movie.posterPath` directly to `<CardMedia component="img" image={...} />`, bypassing `resolvePosterUrl()`.
 **Learning:** Validating external/upload URLs only on intake (`AddMovie.tsx`) and backend schemas leaves catalog grid/carousel components exposed if legacy, imported, or directly edited DB records contain `http://`, protocol-relative `//`, or private/loopback URLs (especially in Vite dev mode without Express Helmet CSP).
 **Prevention:** Always pass DB-stored `frontCoverPath` and `posterPath` values through `resolvePosterUrl()` in every frontend display component.
+
+
+## 2026-11-29 - Windows Device-Name, NTFS ADS & Non-JPEG Bypass in Upload Path Regex
+**Vulnerability:** `SAFE_UPLOAD_PATH_REGEX` (`schemas/movie.js`, `helpers.ts`) and `resolveUploadFilePath()` (`services/db.js`) allowed any non-slash segment, permitting Windows reserved device names (`CON.jpg`), NTFS ADS colons (`cover.jpg:ads`), query/hash suffixes, and non-`.jpg` extensions; `isAllowedHostHeader()` also accepted query/fragment suffixes (`localhost?x`).
+**Learning:** Negated slash classes (`[^/\\]+`) do not prevent Windows device-name resolution, NTFS stream colons, or non-JPEG cover paths, and `new URL('http://' + host).pathname === '/'` stays true when `?` or `#` is present.
+**Prevention:** Enforce a strict `.jpg` filename allowlist blocking Windows device stems across `SAFE_UPLOAD_PATH_REGEX` and `resolveUploadFilePath()`, and reject `parsed.search || parsed.hash` in `Host` validation.
+
+
+## 2026-11-30 - Extreme Aspect-Ratio Image DoS Bypassing Sharp limitInputPixels
+**Vulnerability:** `POST /api/upload-cover` (`apps/api/server/index.js`) and `ocr.js` (`preprocessBarcodeImage`, `detectBarcode`, `recognizeBarcode`) checked `limitInputPixels: 25_000_000` and `ALLOWED_SHARP_FORMATS`, without bounding individual `meta.width` / `meta.height` axes.
+**Learning:** Total-pixel limits allow tiny crafted PNGs (e.g., `1 x 20,000+` pixels) to pass Sharp metadata checks and enter resize/OCR pipelines.
+**Prevention:** Enforce `isSupportedSharpMetadata(meta)` (`1 <= width, height <= MAX_IMAGE_DIMENSION` of `16_384` and allowed raster formats) across all Sharp upload and barcode scan entrypoints.

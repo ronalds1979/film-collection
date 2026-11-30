@@ -247,7 +247,8 @@ export const coverReference = (coverPath: string): UploadedCover => ({
   path: coverPath,
 });
 
-const SAFE_UPLOAD_PATH_REGEX = /^\/uploads\/(?!\.\.?$)[^/\\]+$/;
+// 🛡️ Sentinel: Restrict local upload paths strictly to safe .jpg filenames, blocking Windows device names, NTFS ADS colons, and query/fragment suffixes
+const SAFE_UPLOAD_PATH_REGEX = /^\/uploads\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$))[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.jpg$/i;
 const SAFE_TMDB_IMAGE_PATH_REGEX = /^\/[A-Za-z0-9._-]+\.(?:jpg|jpeg|png|webp)$/i;
 
 function isPrivateOrLoopbackHost(rawHostname: string): boolean {

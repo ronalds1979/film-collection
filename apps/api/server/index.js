@@ -8,7 +8,7 @@ import path from 'path';
 import zlib from 'zlib';
 import sharp from 'sharp';
 import { fileURLToPath } from 'url';
-import { ALLOWED_SHARP_FORMATS, isValidRetailBarcode, recognizeBarcode } from './ocr.js';
+import { isSupportedSharpMetadata, isValidRetailBarcode, recognizeBarcode } from './ocr.js';
 import { lookupMetadata, readBoundedJson } from './services/metadata.js';
 import { ingestMovieSchema, isSafeHttpsUrl, updateMovieSchema } from './schemas/movie.js';
 import {
@@ -123,7 +123,7 @@ const isAllowedHostHeader = (req) => {
   }
   try {
     const parsed = new URL(`http://${rawHost}`);
-    if (parsed.username || parsed.password || parsed.pathname !== '/') {
+    if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
       return false;
     }
     return allowedHostnames.has(parsed.hostname.toLowerCase());
@@ -556,10 +556,10 @@ app.post('/api/upload-cover', heavyEndpointLimiter, upload.single('image'), asyn
     const normalizedFilename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.jpg`;
     normalizedPath = path.join(uploadsDir, normalizedFilename);
     const meta = await sharp(req.file.buffer, { failOn: 'error', limitInputPixels: 25_000_000 }).metadata();
-    if (!meta.format || !ALLOWED_SHARP_FORMATS.has(meta.format)) {
+    if (!isSupportedSharpMetadata(meta)) {
       res.status(415).json({
         success: false,
-        message: `The ${slot} file format is not a supported raster image.`,
+        message: `The ${slot} file format or dimensions are not supported.`,
       });
       return;
     }
@@ -629,6 +629,13 @@ app.post('/api/barcode/read', heavyEndpointLimiter, barcodeUpload.single('image'
       res.status(429).json({
         success: false,
         message: 'Barcode OCR queue is busy. Please try again shortly.',
+      });
+      return;
+    }
+    if (error?.status === 415) {
+      res.status(415).json({
+        success: false,
+        message: 'The uploaded image format or dimensions are not supported for barcode scanning.',
       });
       return;
     }

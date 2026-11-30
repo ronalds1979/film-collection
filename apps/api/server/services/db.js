@@ -14,12 +14,15 @@ process.env.DATABASE_URL ??= `file:${path.join(projectRoot, 'film_catalog.db')}`
 
 export const prisma = new PrismaClient();
 
+const SAFE_UPLOAD_FILENAME_REGEX = /^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$))[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.jpg$/i;
+
 export const resolveUploadFilePath = (uploadPath) => {
   if (!uploadPath || !uploadPath.startsWith('/uploads/')) {
     return null;
   }
   const filename = uploadPath.slice('/uploads/'.length);
-  if (!filename || filename === '.' || filename === '..' || filename.includes('/') || filename.includes('\\')) {
+  // 🛡️ Sentinel: Enforce safe .jpg filename allowlist and reject Windows reserved device names / NTFS ADS streams before filesystem syscalls
+  if (!SAFE_UPLOAD_FILENAME_REGEX.test(filename)) {
     return null;
   }
   const resolved = path.resolve(uploadsDir, filename);

@@ -42,7 +42,8 @@ const optionalBoolean = (field) => z
   .boolean({ invalid_type_error: `${field} must be a boolean value.` })
   .optional();
 
-const SAFE_UPLOAD_PATH_REGEX = /^\/uploads\/(?!\.\.?$)[^/\\]+$/;
+// 🛡️ Sentinel: Restrict local upload paths strictly to safe .jpg filenames, blocking Windows device names, NTFS ADS colons, and query/fragment suffixes
+const SAFE_UPLOAD_PATH_REGEX = /^\/uploads\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$))[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.jpg$/i;
 
 const coverPathSchema = z
   .string()
