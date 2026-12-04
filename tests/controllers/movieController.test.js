@@ -211,7 +211,16 @@ test('GET /uploads returns 404 JSON instead of SPA HTML when cover file is missi
 });
 
 test('frontend URL helpers reject HTTP, credentials, private hosts, and upload traversal', async () => {
-  const { resolvePosterUrl, resolveSafeExternalUrl } = await import('../../apps/web/src/utils/helpers.ts');
+  const { isSafeUploadPath, coverReference, resolvePosterUrl, resolveSafeExternalUrl } = await import('../../apps/web/src/utils/helpers.ts');
+  assert.equal(isSafeUploadPath('/uploads/cover-123.jpg'), true);
+  assert.equal(isSafeUploadPath('//evil.example/cover.jpg'), false);
+  assert.equal(isSafeUploadPath('/uploads/../api/export'), false);
+  assert.equal(isSafeUploadPath('/uploads/CON.jpg'), false);
+  assert.equal(isSafeUploadPath('/uploads/cover.jpg:ads'), false);
+  assert.equal(isSafeUploadPath('/uploads/cover.jpg?x=1'), false);
+  assert.deepEqual(coverReference('/uploads/cover-123.jpg'), { filename: 'cover-123.jpg', path: '/uploads/cover-123.jpg' });
+  assert.equal(coverReference('//evil.example/cover.jpg'), undefined);
+  assert.equal(coverReference('/uploads/CON.jpg'), undefined);
   assert.equal(resolvePosterUrl('/uploads/cover-123.jpg'), '/uploads/cover-123.jpg');
   assert.equal(resolvePosterUrl('/abc123.jpg', 'w185'), 'https://image.tmdb.org/t/p/w185/abc123.jpg');
   assert.equal(resolvePosterUrl('https://m.media-amazon.com/images/M/poster.jpg'), 'https://m.media-amazon.com/images/M/poster.jpg');

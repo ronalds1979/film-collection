@@ -242,10 +242,19 @@ export const removePendingCover = async (slot: 'front' | 'back') => {
   await withPendingCoverStore('readwrite', (store) => store.delete(slot));
 };
 
-export const coverReference = (coverPath: string): UploadedCover => ({
-  filename: coverPath.split('/').pop() || '',
-  path: coverPath,
-});
+// 🛡️ Sentinel: Validate uploaded cover paths against the strict .jpg allowlist before rendering or fetching
+export function isSafeUploadPath(coverPath?: string | null): coverPath is string {
+  return typeof coverPath === 'string' && SAFE_UPLOAD_PATH_REGEX.test(coverPath.trim());
+}
+
+export const coverReference = (coverPath: string): UploadedCover | undefined => {
+  const trimmed = coverPath.trim();
+  if (!SAFE_UPLOAD_PATH_REGEX.test(trimmed)) return undefined;
+  return {
+    filename: trimmed.split('/').pop() || '',
+    path: trimmed,
+  };
+};
 
 // 🛡️ Sentinel: Restrict local upload paths strictly to safe .jpg filenames, blocking Windows device names, NTFS ADS colons, and query/fragment suffixes
 const SAFE_UPLOAD_PATH_REGEX = /^\/uploads\/(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$))[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.jpg$/i;

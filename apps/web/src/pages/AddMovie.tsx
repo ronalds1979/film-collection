@@ -7,7 +7,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import ClearRounded from '@mui/icons-material/ClearRounded';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import { Movie, Genre, Edition, SearchResult, UploadedCover, BarcodeScanStatus, CoverUploadStatus } from '../types';
-import { API_BASE, emptyMovieForm, pendingCoversStorageKey, prepareMobileImage, readPendingCovers, removePendingCover, persistPendingCover, rotateImage180, coverReference, resolvePosterUrl, resolveSafeExternalUrl, isValidRetailBarcode, baseCollator } from '../utils/helpers';
+import { API_BASE, emptyMovieForm, pendingCoversStorageKey, prepareMobileImage, readPendingCovers, removePendingCover, persistPendingCover, rotateImage180, coverReference, isSafeUploadPath, resolvePosterUrl, resolveSafeExternalUrl, isValidRetailBarcode, baseCollator } from '../utils/helpers';
 import { UploadField, NameOptionField, SuggestionField, GenreSelectField, OptionSelectField } from '../components/FormFields';
 import { formatLabel, formatOptions, editionTypeOptions, watchedOptions, ageRatingOptions, countryOptions, languageOptions, movieVersionOptions, conditionOptions, regionOptions } from '../utils/constants';
 
@@ -248,9 +248,8 @@ export function AddMoviePage() {
           cover
           && typeof cover.filename === 'string'
           && typeof cover.path === 'string'
-          && cover.path === `/uploads/${cover.filename}`
-          && !cover.filename.includes('..')
-          && !/[\\/]/.test(cover.filename),
+          && isSafeUploadPath(cover.path)
+          && cover.path === `/uploads/${cover.filename}`,
         )
       );
       return {
@@ -427,9 +426,11 @@ export function AddMoviePage() {
           booklet: Boolean(edition.booklet),
           posterIncluded: Boolean(edition.posterIncluded),
         });
+        const frontCover = edition.frontCoverPath ? coverReference(edition.frontCoverPath) : undefined;
+        const backCover = edition.backCoverPath ? coverReference(edition.backCoverPath) : undefined;
         setUploadedCovers({
-          ...(edition.frontCoverPath ? { front: coverReference(edition.frontCoverPath) } : {}),
-          ...(edition.backCoverPath ? { back: coverReference(edition.backCoverPath) } : {}),
+          ...(frontCover ? { front: frontCover } : {}),
+          ...(backCover ? { back: backCover } : {}),
         });
         setIsDirty(false);
         setLookupStatusMessage(null);
@@ -531,6 +532,8 @@ export function AddMoviePage() {
         || uploadedFile?.slot !== slot
         || typeof uploadedFile.filename !== 'string'
         || typeof uploadedFile.path !== 'string'
+        || !isSafeUploadPath(uploadedFile.path)
+        || uploadedFile.path !== `/uploads/${uploadedFile.filename}`
       ) {
         throw new Error(result.message || `Could not upload the ${slot} cover.`);
       }
@@ -597,7 +600,7 @@ export function AddMoviePage() {
 
   const handleRotateCover = useCallback(async (slot: 'front' | 'back') => {
     const cover = uploadedCovers[slot];
-    if (!cover) return;
+    if (!cover || !isSafeUploadPath(cover.path)) return;
 
     setRotatingCovers((current) => ({ ...current, [slot]: true }));
     try {

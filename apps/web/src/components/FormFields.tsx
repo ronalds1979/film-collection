@@ -3,6 +3,7 @@ import { Autocomplete, Box, Button, Checkbox, Chip, CircularProgress, FormContro
 import PhotoCamera from '@mui/icons-material/PhotoCamera';
 import RotateRightRounded from '@mui/icons-material/RotateRightRounded';
 import { CoverUploadStatus, Genre } from '../types';
+import { isSafeUploadPath } from '../utils/helpers';
 
 type NamedOption = { id: string; name: string };
 type LabeledOption = { id: string; label: string };
@@ -197,6 +198,7 @@ export const UploadField = memo(function UploadField({ label, value, uploading, 
   const busy = uploading || rotating;
   const cleanLabel = label.replace(/\s*\(required\)\s*/i, '').trim();
   const cleanLower = cleanLabel.toLowerCase();
+  const safeUploadedPath = isSafeUploadPath(uploadedPath) ? uploadedPath : '';
   return (
     <Box sx={{ minWidth: { xs: '100%', md: 220 }, flex: 1 }}>
       <Stack spacing={1}>
@@ -319,7 +321,7 @@ export const UploadField = memo(function UploadField({ label, value, uploading, 
           Retry {cleanLower} upload
         </Button>
       )}
-      {uploadedPath && (
+      {safeUploadedPath && (
         <>
           <Button
             fullWidth
@@ -333,7 +335,7 @@ export const UploadField = memo(function UploadField({ label, value, uploading, 
           </Button>
           <Box
             component="img"
-            src={uploadedPath}
+            src={safeUploadedPath}
             alt={`${cleanLabel} saved preview`}
             sx={{ display: 'block', width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 2, mt: 1, background: 'rgba(0,0,0,0.2)' }}
           />
