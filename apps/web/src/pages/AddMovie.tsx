@@ -8,7 +8,7 @@ import ClearRounded from '@mui/icons-material/ClearRounded';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import { Movie, Genre, Edition, SearchResult, UploadedCover, BarcodeScanStatus, CoverUploadStatus } from '../types';
 import { API_BASE, emptyMovieForm, pendingCoversStorageKey, prepareMobileImage, readPendingCovers, removePendingCover, persistPendingCover, rotateImage180, coverReference, isSafeUploadPath, resolvePosterUrl, resolveSafeExternalUrl, isValidRetailBarcode, baseCollator } from '../utils/helpers';
-import { UploadField, NameOptionField, SuggestionField, GenreSelectField, OptionSelectField } from '../components/FormFields';
+import { UploadField, NameOptionField, SuggestionField, GenreSelectField, OptionSelectField, FormTextField } from '../components/FormFields';
 import { formatLabel, formatOptions, editionTypeOptions, watchedOptions, ageRatingOptions, countryOptions, languageOptions, movieVersionOptions, conditionOptions, regionOptions } from '../utils/constants';
 
 const watchedSelectOptions = watchedOptions.map((option) => ({ id: option, label: option }));
@@ -1250,7 +1250,7 @@ export function AddMoviePage() {
               />
             </Grid>
             <Grid item xs={12} md={4}>
-              <TextField fullWidth label="Alternative title" value={form.alternativeTitle} onChange={(event) => updateForm('alternativeTitle', event.target.value)} />
+              <FormTextField label="Alternative title" field="alternativeTitle" value={form.alternativeTitle} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12} md={3}>
               <NameOptionField
@@ -1273,10 +1273,10 @@ export function AddMoviePage() {
               />
             </Grid>
             <Grid item xs={12} md={4}>
-              <TextField fullWidth label="Release year" type="number" value={form.releaseYear} onChange={(event) => updateForm('releaseYear', event.target.value)} />
+              <FormTextField label="Release year" field="releaseYear" type="number" value={form.releaseYear} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12} md={4}>
-              <TextField fullWidth label="Release date" type="date" InputLabelProps={{ shrink: true }} value={form.releaseDate} onChange={(event) => updateForm('releaseDate', event.target.value)} />
+              <FormTextField label="Release date" field="releaseDate" type="date" shrinkLabel value={form.releaseDate} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12} md={3}>
               <SuggestionField label="Age rating" field="ageRating" value={form.ageRating} options={ageRatingOptions} onFieldChange={updateForm} />
@@ -1288,22 +1288,22 @@ export function AddMoviePage() {
               />
             </Grid>
             <Grid item xs={12}>
-              <TextField fullWidth multiline minRows={3} label="Synopsis" value={form.synopsis} onChange={(event) => updateForm('synopsis', event.target.value)} />
+              <FormTextField multiline minRows={3} label="Synopsis" field="synopsis" value={form.synopsis} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12}>
-              <TextField fullWidth multiline minRows={2} label="Movie notes" value={form.notes} onChange={(event) => updateForm('notes', event.target.value)} />
+              <FormTextField multiline minRows={2} label="Movie notes" field="notes" value={form.notes} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12}>
               <Typography variant="subtitle1" component="h3" fontWeight={700} sx={{ mt: 1 }}>Physical edition</Typography>
             </Grid>
             <Grid item xs={12} md={3}>
-              <TextField fullWidth label="Edition year" type="number" value={form.editionYear} onChange={(event) => updateForm('editionYear', event.target.value)} />
+              <FormTextField label="Edition year" field="editionYear" type="number" value={form.editionYear} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12} md={3}>
-              <TextField fullWidth label="Catalog number" value={form.catalogNumber} onChange={(event) => updateForm('catalogNumber', event.target.value)} />
+              <FormTextField label="Catalog number" field="catalogNumber" value={form.catalogNumber} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12} md={3}>
-              <TextField fullWidth label="Disc count" type="number" value={form.discCount} onChange={(event) => updateForm('discCount', event.target.value)} />
+              <FormTextField label="Disc count" field="discCount" type="number" value={form.discCount} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12} md={4}>
               <OptionSelectField
@@ -1352,25 +1352,25 @@ export function AddMoviePage() {
               />
             </Grid>
             <Grid item xs={12} md={3}>
-              <TextField fullWidth label="Distributor" placeholder="e.g. Warner Bros." value={form.distributorId} onChange={(event) => updateForm('distributorId', event.target.value)} />
+              <FormTextField label="Distributor" field="distributorId" placeholder="e.g. Warner Bros." value={form.distributorId} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12} md={3}>
               <SuggestionField label="Movie version" field="movieVersionId" value={form.movieVersionId} options={movieVersionOptions} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12} md={3}>
-              <TextField fullWidth label="Collection name" placeholder="e.g. Sci-fi shelf" value={form.collectionId} onChange={(event) => updateForm('collectionId', event.target.value)} />
+              <FormTextField label="Collection name" field="collectionId" placeholder="e.g. Sci-fi shelf" value={form.collectionId} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12} md={3}>
-              <TextField fullWidth label="Storage location" placeholder="e.g. Living room · Shelf 2" value={form.locationId} onChange={(event) => updateForm('locationId', event.target.value)} />
+              <FormTextField label="Storage location" field="locationId" placeholder="e.g. Living room · Shelf 2" value={form.locationId} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12} md={4}>
               <SuggestionField label="DVD / Blu-ray region" field="region" value={form.region} options={regionOptions} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12} md={4}>
-              <TextField fullWidth label="Purchase price" type="number" value={form.purchasePrice} onChange={(event) => updateForm('purchasePrice', event.target.value)} InputProps={{ startAdornment: <InputAdornment position="start">€</InputAdornment> }} />
+              <FormTextField label="Purchase price" field="purchasePrice" type="number" startAdornmentText="€" value={form.purchasePrice} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12} md={4}>
-              <TextField fullWidth label="Estimated value" type="number" value={form.estimatedValue} onChange={(event) => updateForm('estimatedValue', event.target.value)} InputProps={{ startAdornment: <InputAdornment position="start">€</InputAdornment> }} />
+              <FormTextField label="Estimated value" field="estimatedValue" type="number" startAdornmentText="€" value={form.estimatedValue} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12}>
               <PackagingFields
@@ -1391,7 +1391,7 @@ export function AddMoviePage() {
               />
             </Grid>
             <Grid item xs={12}>
-              <TextField fullWidth multiline minRows={2} label="Edition notes" value={form.editionNotes} onChange={(event) => updateForm('editionNotes', event.target.value)} />
+              <FormTextField multiline minRows={2} label="Edition notes" field="editionNotes" value={form.editionNotes} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12} md={4}>
               <TextField

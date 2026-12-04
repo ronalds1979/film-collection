@@ -1,5 +1,5 @@
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Autocomplete, Box, Button, Checkbox, Chip, CircularProgress, FormControl, InputLabel, ListItemText, MenuItem, Select, SelectChangeEvent, Stack, TextField, Typography, Alert } from '@mui/material';
+import { ChangeEvent, memo, useCallback, useMemo, useRef, useState } from 'react';
+import { Autocomplete, Box, Button, Checkbox, Chip, CircularProgress, FormControl, InputAdornment, InputLabel, ListItemText, MenuItem, Select, SelectChangeEvent, Stack, TextField, Typography, Alert } from '@mui/material';
 import PhotoCamera from '@mui/icons-material/PhotoCamera';
 import RotateRightRounded from '@mui/icons-material/RotateRightRounded';
 import { CoverUploadStatus, Genre } from '../types';
@@ -7,6 +7,63 @@ import { isSafeUploadPath } from '../utils/helpers';
 
 type NamedOption = { id: string; name: string };
 type LabeledOption = { id: string; label: string };
+
+const SHRINK_LABEL_PROPS = { shrink: true } as const;
+
+// ⚡ Bolt: Memoize controlled TextField inputs so typing in one AddMovie field skips
+// re-rendering 13+ sibling MUI TextField trees (FormControl/OutlinedInput/NotchedOutline) per keystroke.
+export const FormTextField = memo(function FormTextField({
+  label,
+  field,
+  value,
+  onFieldChange,
+  type,
+  placeholder,
+  multiline,
+  minRows,
+  shrinkLabel,
+  startAdornmentText,
+}: {
+  label: string;
+  field: string;
+  value: string;
+  onFieldChange: (field: string, value: string) => void;
+  type?: string;
+  placeholder?: string;
+  multiline?: boolean;
+  minRows?: number;
+  shrinkLabel?: boolean;
+  startAdornmentText?: string;
+}) {
+  const handleChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      onFieldChange(field, event.target.value);
+    },
+    [field, onFieldChange],
+  );
+
+  const inputProps = useMemo(
+    () => (startAdornmentText
+      ? { startAdornment: <InputAdornment position="start">{startAdornmentText}</InputAdornment> }
+      : undefined),
+    [startAdornmentText],
+  );
+
+  return (
+    <TextField
+      fullWidth
+      label={label}
+      type={type}
+      placeholder={placeholder}
+      multiline={multiline}
+      minRows={minRows}
+      InputLabelProps={shrinkLabel ? SHRINK_LABEL_PROPS : undefined}
+      InputProps={inputProps}
+      value={value}
+      onChange={handleChange}
+    />
+  );
+});
 
 // ⚡ Bolt: Memoize static Select controls (Format, Edition type, Watched status) so typing in
 // unrelated AddMovie text fields skips re-rendering 3 MUI Select trees and their MenuItems per keystroke.
