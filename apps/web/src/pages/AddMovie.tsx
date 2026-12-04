@@ -934,7 +934,7 @@ export function AddMoviePage() {
   if (isLoadingMovie) {
     return (
       <Container maxWidth="md" sx={{ py: 8 }}>
-        <Stack alignItems="center" spacing={2}>
+        <Stack alignItems="center" spacing={2} role="status" aria-live="polite">
           <CircularProgress />
           <Typography color="text.secondary">Loading movie and edition details…</Typography>
         </Stack>

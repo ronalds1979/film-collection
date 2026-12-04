@@ -134,6 +134,7 @@ export const GenreSelectField = memo(function GenreSelectField({
         <InputLabel id="movie-genres-label">Genres</InputLabel>
         <Select
           labelId="movie-genres-label"
+          id="movie-genres-select"
           multiple
           label="Genres"
           value={selectedGenreIds}

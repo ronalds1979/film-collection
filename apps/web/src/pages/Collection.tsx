@@ -92,7 +92,7 @@ const CollectionMobileCards = memo(function CollectionMobileCards({ rows, isLoad
 }) {
   if (isLoading) {
     return (
-      <Stack direction="row" justifyContent="center" alignItems="center" spacing={1} sx={{ display: { xs: 'flex', md: 'none' }, py: 5 }}>
+      <Stack direction="row" justifyContent="center" alignItems="center" spacing={1} role="status" aria-live="polite" sx={{ display: { xs: 'flex', md: 'none' }, py: 5 }}>
         <CircularProgress size={20} />
         <Typography color="text.secondary">Loading your collection...</Typography>
       </Stack>
@@ -259,7 +259,7 @@ const MoviePosterCard = memo(function MoviePosterCard({ movie, onSelect }: {
               {movie.alternativeTitle || movie.title}
             </Typography>
           </Tooltip>
-          <Typography variant="caption" color="text.secondary" noWrap>
+          <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
             {movie.releaseYear || 'Year unavailable'} · {(movie._genresText ?? movie.genres?.map((genre) => genre.name).join(', ')) || 'Unclassified'}
           </Typography>
         </CardContent>
