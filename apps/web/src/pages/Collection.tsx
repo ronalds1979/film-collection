@@ -946,12 +946,21 @@ export function CollectionPage() {
                   setSearchTerm('');
                 }
               }}
+              inputProps={{ 'aria-keyshortcuts': '/ Control+k Meta+k' }}
               InputProps={{
                 startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment>,
                 endAdornment: searchTerm ? (
                   <InputAdornment position="end">
                     <Tooltip title="Clear search">
-                      <IconButton aria-label="Clear search" onClick={() => setSearchTerm('')} edge="end" size="small">
+                      <IconButton
+                        aria-label="Clear search"
+                        onClick={() => {
+                          setSearchTerm('');
+                          searchInputRef.current?.focus();
+                        }}
+                        edge="end"
+                        size="small"
+                      >
                         <ClearRounded fontSize="small" />
                       </IconButton>
                     </Tooltip>

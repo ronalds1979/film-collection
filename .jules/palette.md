@@ -15,3 +15,7 @@
 ## 2026-11-20 - Visual Poster Previews in Metadata Search Results
 **Learning:** `SearchResult` cards in `AddMovie` displayed only text even when `poster_path` and `source` were already returned by the API, making it harder to distinguish remakes or same-title films before applying metadata.
 **Action:** Share `resolvePosterUrl` between metadata result thumbnails and `applyMetadata` so URL validation stays consistent while giving users instant visual confirmation and source context.
+
+## 2026-12-05 - Restoring Keyboard Focus on Conditional Clear Adornments
+**Learning:** Conditionally rendering an MUI `endAdornment` `IconButton` (like Clear search/title/barcode) unmounts the button as soon as the field becomes empty, dropping keyboard and screen-reader focus back to `document.body`.
+**Action:** Pair conditional clear `IconButton` clicks with `inputRef.current?.focus()` and support `Escape` to clear non-empty inputs so keyboard users remain inside the field.
