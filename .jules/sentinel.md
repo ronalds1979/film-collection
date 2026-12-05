@@ -106,3 +106,8 @@
 **Vulnerability:** `POST /api/upload-cover` (`apps/api/server/index.js`) and `ocr.js` (`preprocessBarcodeImage`, `detectBarcode`, `recognizeBarcode`) checked `limitInputPixels: 25_000_000` and `ALLOWED_SHARP_FORMATS`, without bounding individual `meta.width` / `meta.height` axes.
 **Learning:** Total-pixel limits allow tiny crafted PNGs (e.g., `1 x 20,000+` pixels) to pass Sharp metadata checks and enter resize/OCR pipelines.
 **Prevention:** Enforce `isSupportedSharpMetadata(meta)` (`1 <= width, height <= MAX_IMAGE_DIMENSION` of `16_384` and allowed raster formats) across all Sharp upload and barcode scan entrypoints.
+
+## 2026-12-05 - Unauthenticated Catalog & Export Endpoints Missing Cache-Control: no-store
+**Vulnerability:** `apps/api/server/index.js` only set `Cache-Control: private, no-store` inside `requireAuthIfConfigured` when `API_AUTH_TOKEN` was configured, leaving `/api/export` and catalog endpoints without `no-store` directives in default local mode.
+**Learning:** Security headers tied solely to optional auth middleware silently disappear when authentication is disabled, allowing browsers or local proxies to persist sensitive catalog exports on disk.
+**Prevention:** Apply `Cache-Control: private, no-store` unconditionally across `/api` routes (except `/api/health`, with static `/api/genres` explicitly setting `max-age=300`) and inside `exportCatalog`.

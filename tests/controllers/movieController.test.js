@@ -417,3 +417,27 @@ test('POST /api/upload-cover and /api/barcode/read reject extreme-dimension imag
     await prisma.$disconnect().catch(() => {});
   }
 });
+
+test('unauthenticated catalog and export API responses set Cache-Control: private, no-store', async () => {
+  const { app, prisma } = await import('../../apps/api/server/index.js');
+  const origMovieFindMany = prisma.movie.findMany;
+  prisma.movie.findMany = async () => [];
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+
+    const exportRes = await fetch(`http://127.0.0.1:${address.port}/api/export`);
+    assert.equal(exportRes.status, 200);
+    assert.equal(exportRes.headers.get('cache-control'), 'private, no-store');
+
+    const moviesRes = await fetch(`http://127.0.0.1:${address.port}/api/movies`);
+    assert.equal(moviesRes.status, 200);
+    assert.equal(moviesRes.headers.get('cache-control'), 'private, no-store');
+  } finally {
+    prisma.movie.findMany = origMovieFindMany;
+    await new Promise((resolve) => server.close(resolve));
+    await prisma.$disconnect().catch(() => {});
+  }
+});

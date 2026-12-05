@@ -189,6 +189,8 @@ export const exportCatalog = async (_req, res, next) => {
       orderBy: { title: 'asc' },
     });
 
+    // 🛡️ Sentinel: Prevent browsers and shared caches from storing exported catalog data on disk
+    res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Content-Disposition', 'attachment; filename="film-collection-export.json"');
     res.json({
       formatVersion: 1,

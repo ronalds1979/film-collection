@@ -249,6 +249,14 @@ const requireAuthIfConfigured = (req, res, next) => {
 
 app.use('/api', globalApiLimiter);
 
+app.use('/api', (req, res, next) => {
+  if (req.path !== '/health') {
+    // 🛡️ Sentinel: Prevent browsers and shared caches from storing catalog/export payloads even when API_AUTH_TOKEN is unset
+    res.setHeader('Cache-Control', 'private, no-store');
+  }
+  next();
+});
+
 app.use('/api', requireAuthIfConfigured);
 
 app.use('/api', (req, res, next) => {
