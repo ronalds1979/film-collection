@@ -1,7 +1,8 @@
-import { ChangeEvent, memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Autocomplete, Box, Button, Checkbox, Chip, CircularProgress, FormControl, InputAdornment, InputLabel, ListItemText, MenuItem, Select, SelectChangeEvent, Stack, TextField, Typography, Alert } from '@mui/material';
+import { ChangeEvent, InputHTMLAttributes, KeyboardEvent, memo, useCallback, useMemo, useRef, useState } from 'react';
+import { Autocomplete, Box, Button, Checkbox, Chip, CircularProgress, FormControl, IconButton, InputAdornment, InputLabel, ListItemText, MenuItem, Select, SelectChangeEvent, Stack, TextField, Tooltip, Typography, Alert } from '@mui/material';
 import PhotoCamera from '@mui/icons-material/PhotoCamera';
 import RotateRightRounded from '@mui/icons-material/RotateRightRounded';
+import ClearRounded from '@mui/icons-material/ClearRounded';
 import { CoverUploadStatus, Genre } from '../types';
 import { isSafeUploadPath } from '../utils/helpers';
 
@@ -62,6 +63,149 @@ export const FormTextField = memo(function FormTextField({
       value={value}
       onChange={handleChange}
     />
+  );
+});
+
+// ⚡ Bolt: Memoize clearable identification inputs (title, originalTitle, barcode) with stable
+// InputProps/onKeyDown/onClear handlers so unrelated keystrokes skip ~30+ MUI element reconciliations.
+export const IdentificationTextField = memo(function IdentificationTextField({
+  label,
+  field,
+  value,
+  clearLabel,
+  required,
+  inputMode,
+  helperText,
+  helperTextColor,
+  onFieldChange,
+  onLookupSubmit,
+}: {
+  label: string;
+  field: string;
+  value: string;
+  clearLabel: string;
+  required?: boolean;
+  inputMode?: InputHTMLAttributes<HTMLInputElement>['inputMode'];
+  helperText?: string;
+  helperTextColor?: string;
+  onFieldChange: (field: string, value: string) => void;
+  onLookupSubmit: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const hasValue = Boolean(value);
+
+  const handleChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      onFieldChange(field, event.target.value);
+    },
+    [field, onFieldChange],
+  );
+
+  const handleClear = useCallback(() => {
+    onFieldChange(field, '');
+    inputRef.current?.focus();
+  }, [field, onFieldChange]);
+
+  const handleKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        onLookupSubmit();
+      } else if (event.key === 'Escape' && hasValue) {
+        event.preventDefault();
+        onFieldChange(field, '');
+      }
+    },
+    [field, hasValue, onFieldChange, onLookupSubmit],
+  );
+
+  const htmlInputProps = useMemo(
+    () => (inputMode ? { inputMode } : undefined),
+    [inputMode],
+  );
+
+  const helperTextProps = useMemo(
+    () => (helperTextColor ? { sx: { color: helperTextColor } } : undefined),
+    [helperTextColor],
+  );
+
+  const adornmentProps = useMemo(
+    () => (hasValue ? {
+      endAdornment: (
+        <InputAdornment position="end">
+          <Tooltip title={clearLabel}>
+            <IconButton aria-label={clearLabel} onClick={handleClear} edge="end" size="small">
+              <ClearRounded fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </InputAdornment>
+      ),
+    } : undefined),
+    [clearLabel, handleClear, hasValue],
+  );
+
+  return (
+    <TextField
+      inputRef={inputRef}
+      fullWidth
+      label={label}
+      required={required}
+      value={value}
+      onChange={handleChange}
+      onKeyDown={handleKeyDown}
+      inputProps={htmlInputProps}
+      FormHelperTextProps={helperTextProps}
+      helperText={helperText}
+      InputProps={adornmentProps}
+    />
+  );
+});
+
+// ⚡ Bolt: Memoize the watched-date input and quick-set/clear action so form typing skips re-rendering it.
+export const WatchedDateField = memo(function WatchedDateField({
+  value,
+  onFieldChange,
+}: {
+  value: string;
+  onFieldChange: (field: string, value: string) => void;
+}) {
+  const handleChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      onFieldChange('watchedDate', event.target.value);
+    },
+    [onFieldChange],
+  );
+
+  const handleSetToday = useCallback(() => {
+    const now = new Date();
+    const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    onFieldChange('watchedDate', localDate);
+  }, [onFieldChange]);
+
+  const handleClear = useCallback(() => {
+    onFieldChange('watchedDate', '');
+  }, [onFieldChange]);
+
+  return (
+    <>
+      <TextField
+        fullWidth
+        type="date"
+        label="Watched date"
+        InputLabelProps={SHRINK_LABEL_PROPS}
+        value={value}
+        onChange={handleChange}
+      />
+      {!value ? (
+        <Button size="small" onClick={handleSetToday} sx={{ mt: 0.5 }}>
+          Set to today
+        </Button>
+      ) : (
+        <Button size="small" onClick={handleClear} sx={{ mt: 0.5 }}>
+          Clear date
+        </Button>
+      )}
+    </>
   );
 });
 

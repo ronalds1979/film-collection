@@ -8,7 +8,7 @@ import ClearRounded from '@mui/icons-material/ClearRounded';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import { Movie, Genre, Edition, SearchResult, UploadedCover, BarcodeScanStatus, CoverUploadStatus } from '../types';
 import { API_BASE, emptyMovieForm, pendingCoversStorageKey, prepareMobileImage, readPendingCovers, removePendingCover, persistPendingCover, rotateImage180, coverReference, isSafeUploadPath, resolvePosterUrl, resolveSafeExternalUrl, isValidRetailBarcode, baseCollator } from '../utils/helpers';
-import { UploadField, NameOptionField, SuggestionField, GenreSelectField, OptionSelectField, FormTextField } from '../components/FormFields';
+import { UploadField, NameOptionField, SuggestionField, GenreSelectField, OptionSelectField, FormTextField, IdentificationTextField, WatchedDateField } from '../components/FormFields';
 import { formatLabel, formatOptions, editionTypeOptions, watchedOptions, ageRatingOptions, countryOptions, languageOptions, movieVersionOptions, conditionOptions, regionOptions } from '../utils/constants';
 
 const watchedSelectOptions = watchedOptions.map((option) => ({ id: option, label: option }));
@@ -276,6 +276,7 @@ export function AddMoviePage() {
   const [isSaving, setIsSaving] = useState(false);
   const scanBarcodeInputRef = useRef<HTMLInputElement>(null);
   const chooseBarcodeInputRef = useRef<HTMLInputElement>(null);
+  const lookupTriggerRef = useRef<() => void>(() => {});
   const [editingEditionId, setEditingEditionId] = useState<number | null>(null);
   const [movieEditions, setMovieEditions] = useState<Edition[]>([]);
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -817,15 +818,16 @@ export function AddMoviePage() {
     setFailedPosters((prev) => (prev[resultKey] ? prev : { ...prev, [resultKey]: true }));
   }, []);
 
-  const handleIdentificationKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      if (!isLookingUpMetadata && !isReadingBarcode) {
-        void handleLookupMetadata();
-      }
+  // ⚡ Bolt: Keep Enter-to-lookup callback identity stable across keystrokes for memoized IdentificationTextField
+  lookupTriggerRef.current = () => {
+    if (!isLookingUpMetadata && !isReadingBarcode) {
+      void handleLookupMetadata();
     }
   };
 
+  const triggerLookupFromField = useCallback(() => {
+    lookupTriggerRef.current();
+  }, []);
   const resetIntake = () => {
     setForm(emptyMovieForm);
     setUploadedCovers({});
@@ -1012,71 +1014,37 @@ export function AddMoviePage() {
             </Typography>
             <Grid container spacing={2} alignItems="center">
               <Grid item xs={12} md={6}>
-                <TextField
-                  fullWidth
+                <IdentificationTextField
                   label="Movie title"
-                  value={form.title}
-                  onChange={(event) => updateForm('title', event.target.value)}
-                  onKeyDown={handleIdentificationKeyDown}
+                  field="title"
+                  clearLabel="Clear movie title"
                   required
-                  InputProps={{
-                    endAdornment: form.title ? (
-                      <InputAdornment position="end">
-                        <Tooltip title="Clear movie title">
-                          <IconButton aria-label="Clear movie title" onClick={() => updateForm('title', '')} edge="end" size="small">
-                            <ClearRounded fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </InputAdornment>
-                    ) : undefined,
-                  }}
+                  value={form.title}
+                  onFieldChange={updateForm}
+                  onLookupSubmit={triggerLookupFromField}
                 />
               </Grid>
               <Grid item xs={12} md={6}>
-                <TextField
-                  fullWidth
+                <IdentificationTextField
                   label="Original title"
+                  field="originalTitle"
+                  clearLabel="Clear original title"
                   value={form.originalTitle}
-                  onChange={(event) => updateForm('originalTitle', event.target.value)}
-                  onKeyDown={handleIdentificationKeyDown}
-                  InputProps={{
-                    endAdornment: form.originalTitle ? (
-                      <InputAdornment position="end">
-                        <Tooltip title="Clear original title">
-                          <IconButton aria-label="Clear original title" onClick={() => updateForm('originalTitle', '')} edge="end" size="small">
-                            <ClearRounded fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </InputAdornment>
-                    ) : undefined,
-                  }}
+                  onFieldChange={updateForm}
+                  onLookupSubmit={triggerLookupFromField}
                 />
               </Grid>
               <Grid item xs={12} md={5}>
-                <TextField
-                  fullWidth
+                <IdentificationTextField
                   label="Barcode"
+                  field="barcode"
+                  clearLabel="Clear barcode"
+                  inputMode="numeric"
                   value={form.barcode}
-                  onChange={(event) => updateForm('barcode', event.target.value)}
-                  onKeyDown={handleIdentificationKeyDown}
-                  inputProps={{ inputMode: 'numeric' }}
-                  FormHelperTextProps={{
-                    sx: {
-                      color: form.barcode ? (isBarcodeValid ? 'success.main' : 'warning.main') : undefined,
-                    },
-                  }}
+                  helperTextColor={form.barcode ? (isBarcodeValid ? 'success.main' : 'warning.main') : undefined}
                   helperText={form.barcode ? (isBarcodeValid ? 'Retail barcode check digit is valid.' : 'Check the digits; checksum validation does not recognize this as a standard retail code.') : 'Scan the barcode on the packaging or enter it manually.'}
-                  InputProps={{
-                    endAdornment: form.barcode ? (
-                      <InputAdornment position="end">
-                        <Tooltip title="Clear barcode">
-                          <IconButton aria-label="Clear barcode" onClick={() => updateForm('barcode', '')} edge="end" size="small">
-                            <ClearRounded fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </InputAdornment>
-                    ) : undefined,
-                  }}
+                  onFieldChange={updateForm}
+                  onLookupSubmit={triggerLookupFromField}
                 />
               </Grid>
               <Grid item xs={12} md={7}>
@@ -1394,35 +1362,7 @@ export function AddMoviePage() {
               <FormTextField multiline minRows={2} label="Edition notes" field="editionNotes" value={form.editionNotes} onFieldChange={updateForm} />
             </Grid>
             <Grid item xs={12} md={4}>
-              <TextField
-                fullWidth
-                type="date"
-                label="Watched date"
-                InputLabelProps={{ shrink: true }}
-                value={form.watchedDate}
-                onChange={(event) => updateForm('watchedDate', event.target.value)}
-              />
-              {!form.watchedDate ? (
-                <Button
-                  size="small"
-                  onClick={() => {
-                    const now = new Date();
-                    const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-                    updateForm('watchedDate', localDate);
-                  }}
-                  sx={{ mt: 0.5 }}
-                >
-                  Set to today
-                </Button>
-              ) : (
-                <Button
-                  size="small"
-                  onClick={() => updateForm('watchedDate', '')}
-                  sx={{ mt: 0.5 }}
-                >
-                  Clear date
-                </Button>
-              )}
+              <WatchedDateField value={form.watchedDate} onFieldChange={updateForm} />
             </Grid>
           </Grid>
 
