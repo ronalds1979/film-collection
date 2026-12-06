@@ -395,6 +395,7 @@ export const UploadField = memo(function UploadField({ label, value, uploading, 
 }) {
   const [isDragging, setIsDragging] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
+  const captureButtonRef = useRef<HTMLButtonElement>(null);
   const captureInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const busy = uploading || rotating;
@@ -438,6 +439,7 @@ export const UploadField = memo(function UploadField({ label, value, uploading, 
           }}
         />
         <Button
+          ref={captureButtonRef}
           variant="outlined"
           disabled={busy}
           onClick={() => captureInputRef.current?.click()}
@@ -451,7 +453,9 @@ export const UploadField = memo(function UploadField({ label, value, uploading, 
           }}
           onDragLeave={(event) => {
             event.preventDefault();
-            setIsDragging(false);
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setIsDragging(false);
+            }
           }}
           onDrop={(event) => {
             event.preventDefault();
@@ -504,7 +508,15 @@ export const UploadField = memo(function UploadField({ label, value, uploading, 
         {uploading ? 'Preparing and saving the photo...' : uploaded ? 'Saved on the catalog server · ready to include' : 'Capture, choose, or drag & drop a photo to include with this edition'}
       </Typography>
       {dropError && (
-        <Alert severity="error" role="alert" sx={{ mt: 1, py: 0, overflowWrap: 'anywhere' }}>
+        <Alert
+          severity="error"
+          role="alert"
+          onClose={() => {
+            setDropError(null);
+            captureButtonRef.current?.focus();
+          }}
+          sx={{ mt: 1, overflowWrap: 'anywhere' }}
+        >
           {dropError}
         </Alert>
       )}
