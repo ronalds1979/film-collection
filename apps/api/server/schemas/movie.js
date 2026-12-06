@@ -71,7 +71,7 @@ const isPrivateOrLoopbackHost = (rawHostname) => {
     return true;
   }
   if (host.includes(':')) {
-    // 🛡️ Sentinel: Block IPv6 site-local (fec0::/10), 6to4 (2002::/16), Teredo (2001::/32), and doc (2001:db8::/32) ranges alongside link-local/ULA/NAT64
+    // 🛡️ Sentinel: Block IPv6 site-local (fec0::/10), 6to4 (2002::/16), Teredo (2001::/32), benchmarking (2001:2::/48), ORCHID (2001:10::/28, 2001:20::/28), 6bone (3ffe::/16), SRv6 (5f00::/16), and doc (2001:db8::/32) ranges alongside link-local/ULA/NAT64
     if (
       host.startsWith('::ffff:')
       || /^fe[89ab][0-9a-f]:/.test(host)
@@ -84,7 +84,12 @@ const isPrivateOrLoopbackHost = (rawHostname) => {
       || host.startsWith('2002:')
       || host.startsWith('2001::')
       || host.startsWith('2001:0:')
+      || host.startsWith('2001:2::')
+      || host.startsWith('2001:2:0:')
+      || /^2001:[12][0-9a-f]:/.test(host)
       || host.startsWith('2001:db8:')
+      || host.startsWith('3ffe:')
+      || host.startsWith('5f00:')
     ) {
       return true;
     }

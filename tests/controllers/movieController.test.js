@@ -84,7 +84,12 @@ test('URL validation blocks loopback, private ranges, credentials, and non-HTTPS
     'https://[2002:a9fe:a9fe::]/',
     'https://[2001::]/',
     'https://[2001:0:4136:e378::1]/',
+    'https://[2001:2::1]/',
+    'https://[2001:10::1]/',
+    'https://[2001:20::1]/',
     'https://[2001:db8::1]/',
+    'https://[3ffe::1]/',
+    'https://[5f00::1]/',
     'https://[64:ff9b::127.0.0.1]/',
     'http://[ff02::1]/',
     'https://user:pass@example.com/poster.jpg',
@@ -97,6 +102,8 @@ test('URL validation blocks loopback, private ranges, credentials, and non-HTTPS
   // Ensure normal domains starting with fc/fd/ff and public IPv6 addresses are not falsely blocked
   assert.equal(isSafeHttpsUrl('https://ff.example.com/poster.jpg'), true);
   assert.equal(isSafeHttpsUrl('https://[2606:4700:4700::1111]/poster.jpg'), true);
+  assert.equal(isSafeHttpsUrl('https://[2001:2:1::1]/poster.jpg'), true);
+  assert.equal(isSafeHttpsUrl('https://[2001:100::1]/poster.jpg'), true);
 
   const parsed = ingestMovieSchema.safeParse({
     title: 'Test Movie',
@@ -240,6 +247,11 @@ test('frontend URL helpers reject HTTP, credentials, private hosts, and upload t
   assert.equal(resolveSafeExternalUrl('https://[::7f00:1]/admin'), null);
   assert.equal(resolveSafeExternalUrl('https://[2002:7f00:1::]/admin'), null);
   assert.equal(resolveSafeExternalUrl('https://[fec0::1]/admin'), null);
+  assert.equal(resolveSafeExternalUrl('https://[2001:2::1]/admin'), null);
+  assert.equal(resolveSafeExternalUrl('https://[2001:10::1]/admin'), null);
+  assert.equal(resolveSafeExternalUrl('https://[3ffe::1]/admin'), null);
+  assert.equal(resolveSafeExternalUrl('https://[5f00::1]/admin'), null);
+  assert.equal(resolveSafeExternalUrl('https://[2001:100::1]/poster.jpg'), 'https://[2001:100::1]/poster.jpg');
   assert.equal(resolveSafeExternalUrl('https://[64:ff9b::127.0.0.1]/admin'), null);
   assert.equal(resolveSafeExternalUrl('https://198.18.0.1/admin'), null);
   assert.equal(resolvePosterUrl('https://[2002:a9fe:a9fe::]/poster.jpg'), '');

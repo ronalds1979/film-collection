@@ -268,11 +268,14 @@ function isPrivateOrLoopbackHost(rawHostname: string): boolean {
     || host === '::1' || host === '::' || /^(?:0+:){7}0*[01]$/.test(host)
   ) return true;
   if (host.includes(':')) {
+    // 🛡️ Sentinel: Block IPv6 benchmarking (2001:2::/48), ORCHID/ORCHIDv2 (2001:10::/28, 2001:20::/28), 6bone (3ffe::/16), and SRv6 (5f00::/16) in parity with backend schema checks
     if (
       host.startsWith('::ffff:') || /^fe[89ab][0-9a-f]:/.test(host) || /^fe[c-f][0-9a-f]:/.test(host)
       || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('ff')
       || host.startsWith('64:ff9b:') || host.startsWith('100::') || host.startsWith('2002:')
-      || host.startsWith('2001::') || host.startsWith('2001:0:') || host.startsWith('2001:db8:')
+      || host.startsWith('2001::') || host.startsWith('2001:0:') || host.startsWith('2001:2::')
+      || host.startsWith('2001:2:0:') || /^2001:[12][0-9a-f]:/.test(host) || host.startsWith('2001:db8:')
+      || host.startsWith('3ffe:') || host.startsWith('5f00:')
     ) return true;
     const ipv4Compat = host.match(/^::([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
     if (ipv4Compat) {
