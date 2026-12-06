@@ -270,6 +270,26 @@ const MoviePosterCard = memo(function MoviePosterCard({ movie, onSelect }: {
 
 const INITIAL_CAROUSEL_ITEMS = 14;
 
+// ⚡ Bolt: Share one global window resize listener across all genre carousels instead of
+// binding/unbinding up to 18 separate listeners on every shelf mount or lazy-load expansion.
+const carouselResizeCallbacks = new Set<() => void>();
+const handleSharedCarouselResize = () => {
+  carouselResizeCallbacks.forEach((callback) => callback());
+};
+
+function subscribeCarouselResize(callback: () => void) {
+  if (carouselResizeCallbacks.size === 0 && typeof window !== 'undefined') {
+    window.addEventListener('resize', handleSharedCarouselResize);
+  }
+  carouselResizeCallbacks.add(callback);
+  return () => {
+    carouselResizeCallbacks.delete(callback);
+    if (carouselResizeCallbacks.size === 0 && typeof window !== 'undefined') {
+      window.removeEventListener('resize', handleSharedCarouselResize);
+    }
+  };
+}
+
 const MovieCarouselRow = memo(function MovieCarouselRow({ genre, movies, onSelect }: {
   genre: Genre;
   movies: Movie[];
@@ -324,18 +344,18 @@ const MovieCarouselRow = memo(function MovieCarouselRow({ genre, movies, onSelec
     scheduleScrollBounds(true);
   }, [scheduleScrollBounds]);
 
+  useEffect(() => subscribeCarouselResize(() => scheduleScrollBounds(false)), [scheduleScrollBounds]);
+
   useEffect(() => {
-    updateScrollBounds();
-    const handleResize = () => scheduleScrollBounds(false);
-    window.addEventListener('resize', handleResize);
+    // ⚡ Bolt: Coalesce mount/expansion bounds checks via rAF so N mounted shelves batch layout reads
+    scheduleScrollBounds(false);
     return () => {
-      window.removeEventListener('resize', handleResize);
       if (scrollRafRef.current !== null) {
         window.cancelAnimationFrame(scrollRafRef.current);
         scrollRafRef.current = null;
       }
     };
-  }, [movies, visibleMovies.length, updateScrollBounds, scheduleScrollBounds]);
+  }, [movies, visibleMovies.length, scheduleScrollBounds]);
 
   const scrollBehavior = (): ScrollBehavior => (
     typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
