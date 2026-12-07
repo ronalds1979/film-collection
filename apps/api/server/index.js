@@ -260,12 +260,18 @@ app.use('/api', (req, res, next) => {
 app.use('/api', requireAuthIfConfigured);
 
 app.use('/api', (req, res, next) => {
+  const origin = req.get('origin');
+  const secFetchSite = req.get('sec-fetch-site');
+
   if (!MUTATING_METHODS.has(req.method)) {
+    // 🛡️ Sentinel: Block cross-site GET/HEAD requests (e.g. <img>, <script>, <iframe>) that omit Origin and bypass CORS
+    if (req.path !== '/health' && secFetchSite && !SAFE_FETCH_SITES.has(secFetchSite)) {
+      res.status(403).json({ success: false, message: 'Cross-site request blocked.' });
+      return;
+    }
     next();
     return;
   }
-  const origin = req.get('origin');
-  const secFetchSite = req.get('sec-fetch-site');
 
   if (origin) {
     if (!allowedCorsOrigins.has(origin) || secFetchSite === 'cross-site') {

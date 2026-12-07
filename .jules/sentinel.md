@@ -111,3 +111,8 @@
 **Vulnerability:** `apps/api/server/index.js` only set `Cache-Control: private, no-store` inside `requireAuthIfConfigured` when `API_AUTH_TOKEN` was configured, leaving `/api/export` and catalog endpoints without `no-store` directives in default local mode.
 **Learning:** Security headers tied solely to optional auth middleware silently disappear when authentication is disabled, allowing browsers or local proxies to persist sensitive catalog exports on disk.
 **Prevention:** Apply `Cache-Control: private, no-store` unconditionally across `/api` routes (except `/api/health`, with static `/api/genres` explicitly setting `max-age=300`) and inside `exportCatalog`.
+
+## 2026-12-07 - Cross-Site GET Abuse Bypassing Mutating-Only Sec-Fetch-Site Guard
+**Vulnerability:** `apps/api/server/index.js` skipped `Sec-Fetch-Site` validation for non-mutating `/api` requests (`GET`/`HEAD`), while `cors()` allowed requests without an `Origin` header.
+**Learning:** Browsers omit `Origin` on cross-site `<img>`, `<script>`, `<iframe>`, and navigation `GET` requests while sending `Sec-Fetch-Site: cross-site`, allowing third-party sites to trigger expensive `/api/search` and `/api/metadata/barcode` lookups (quota/rate-limit DoS) and `/api/export` in unauthenticated local mode.
+**Prevention:** Enforce `SAFE_FETCH_SITES` (`same-origin`, `same-site`, `none`) via `Sec-Fetch-Site` across all `/api` routes except `/api/health`, regardless of HTTP method.

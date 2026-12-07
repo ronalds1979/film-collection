@@ -453,3 +453,34 @@ test('unauthenticated catalog and export API responses set Cache-Control: privat
     await prisma.$disconnect().catch(() => {});
   }
 });
+
+test('GET /api rejects Sec-Fetch-Site: cross-site while allowing same-origin and /api/health', async () => {
+  const { app, prisma } = await import('../../apps/api/server/index.js');
+  const origMovieFindMany = prisma.movie.findMany;
+  prisma.movie.findMany = async () => [];
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+
+    const blockedMovies = await fetch(`http://127.0.0.1:${address.port}/api/movies`, {
+      headers: { 'Sec-Fetch-Site': 'cross-site' },
+    });
+    assert.equal(blockedMovies.status, 403);
+
+    const allowedMovies = await fetch(`http://127.0.0.1:${address.port}/api/movies`, {
+      headers: { 'Sec-Fetch-Site': 'same-origin' },
+    });
+    assert.equal(allowedMovies.status, 200);
+
+    const healthRes = await fetch(`http://127.0.0.1:${address.port}/api/health`, {
+      headers: { 'Sec-Fetch-Site': 'cross-site' },
+    });
+    assert.equal(healthRes.status, 200);
+  } finally {
+    prisma.movie.findMany = origMovieFindMany;
+    await new Promise((resolve) => server.close(resolve));
+    await prisma.$disconnect().catch(() => {});
+  }
+});
