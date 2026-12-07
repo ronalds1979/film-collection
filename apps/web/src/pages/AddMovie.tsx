@@ -6,6 +6,7 @@ import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearRounded from '@mui/icons-material/ClearRounded';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
+import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import { Movie, Genre, Edition, SearchResult, UploadedCover, BarcodeScanStatus, CoverUploadStatus } from '../types';
 import { API_BASE, emptyMovieForm, pendingCoversStorageKey, prepareMobileImage, readPendingCovers, removePendingCover, persistPendingCover, rotateImage180, coverReference, isSafeUploadPath, resolvePosterUrl, resolveSafeExternalUrl, isValidRetailBarcode, baseCollator } from '../utils/helpers';
 import { UploadField, NameOptionField, SuggestionField, GenreSelectField, OptionSelectField, FormTextField, IdentificationTextField, WatchedDateField } from '../components/FormFields';
@@ -947,9 +948,22 @@ export function AddMoviePage() {
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
       <Paper sx={{ p: { xs: 1.75, sm: 3 }, borderRadius: 3, background: 'rgba(18,28,46,0.9)' }}>
-        <Typography variant="h4" component="h1" sx={{ mb: 2, fontWeight: 800 }}>
-          {isEditing ? `Edit ${form.title || 'movie'}` : 'Capture and catalog a physical movie'}
-        </Typography>
+        <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} spacing={1.5} sx={{ mb: 2 }}>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 800 }}>
+            {isEditing ? `Edit ${form.title || 'movie'}` : 'Capture and catalog a physical movie'}
+          </Typography>
+          {isEditing && !loadError && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<ArrowBackRounded />}
+              onClick={() => requestNavigation('/collection')}
+              sx={{ flexShrink: 0 }}
+            >
+              Back to collection
+            </Button>
+          )}
+        </Stack>
         <Alert severity="info" sx={{ mb: 3 }}>
           {isEditing
             ? 'Update the movie and selected physical edition. Existing cover photos are kept unless you replace them.'
