@@ -328,6 +328,12 @@ app.use((req, res, next) => {
 // ⚡ Bolt: Cover filenames include timestamp + random hex, so they are immutable and safely cacheable
 // 🛡️ Sentinel: Rate-limit /uploads, block symlinks and non-JPEG files via lstat, and return 404 JSON on missing covers
 const verifySafeStaticUpload = async (req, res, next) => {
+  const secFetchSite = (req.get('sec-fetch-site') || '').trim().toLowerCase();
+  // 🛡️ Sentinel: Block cross-site GET/HEAD requests to uploaded covers in parity with /api
+  if (secFetchSite && !SAFE_FETCH_SITES.has(secFetchSite)) {
+    res.status(403).json({ success: false, message: 'Cross-site request blocked.' });
+    return;
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.status(404).json({ success: false, message: 'Uploaded cover not found.' });
     return;

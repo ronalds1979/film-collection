@@ -116,3 +116,8 @@
 **Vulnerability:** `apps/api/server/index.js` skipped `Sec-Fetch-Site` validation for non-mutating `/api` requests (`GET`/`HEAD`), while `cors()` allowed requests without an `Origin` header.
 **Learning:** Browsers omit `Origin` on cross-site `<img>`, `<script>`, `<iframe>`, and navigation `GET` requests while sending `Sec-Fetch-Site: cross-site`, allowing third-party sites to trigger expensive `/api/search` and `/api/metadata/barcode` lookups (quota/rate-limit DoS) and `/api/export` in unauthenticated local mode.
 **Prevention:** Enforce `SAFE_FETCH_SITES` (`same-origin`, `same-site`, `none`) via `Sec-Fetch-Site` across all `/api` routes except `/api/health`, regardless of HTTP method.
+
+## 2026-12-08 - Cross-Site Sec-Fetch-Site Gap on Static /uploads Cover Route
+**Vulnerability:** `apps/api/server/index.js` enforced `Sec-Fetch-Site` validation across `/api` routes, while `/uploads` (`verifySafeStaticUpload`) only checked `Origin` via `cors()`, allowing cross-site `GET`/`HEAD` requests without an `Origin` header to probe or fetch cover images.
+**Learning:** Route-scoped fetch-metadata guards applied only to `/api` miss sibling static asset mounts (`/uploads`) that serve user-uploaded media.
+**Prevention:** Enforce `SAFE_FETCH_SITES` via `Sec-Fetch-Site` inside `verifySafeStaticUpload` in parity with the `/api` middleware.

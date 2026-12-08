@@ -478,6 +478,16 @@ test('GET /api rejects Sec-Fetch-Site: cross-site while allowing same-origin and
       headers: { 'Sec-Fetch-Site': 'cross-site' },
     });
     assert.equal(healthRes.status, 200);
+
+    const blockedUpload = await fetch(`http://127.0.0.1:${address.port}/uploads/nonexistent-cover.jpg`, {
+      headers: { 'Sec-Fetch-Site': 'cross-site' },
+    });
+    assert.equal(blockedUpload.status, 403);
+
+    const allowedUpload = await fetch(`http://127.0.0.1:${address.port}/uploads/nonexistent-cover.jpg`, {
+      headers: { 'Sec-Fetch-Site': 'same-origin' },
+    });
+    assert.equal(allowedUpload.status, 404);
   } finally {
     prisma.movie.findMany = origMovieFindMany;
     await new Promise((resolve) => server.close(resolve));
