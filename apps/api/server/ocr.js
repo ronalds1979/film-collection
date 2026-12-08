@@ -195,59 +195,117 @@ const detectBarcodeAcrossAngles = (baseLuminance, baseWidth, baseHeight) => {
   return null;
 };
 
-const detectBarcodeFromBuffer = (data, info) => {
-  const baseLuminance = new Uint8ClampedArray(data.buffer, data.byteOffset, data.byteLength);
-
+const detectBarcodeFromBuffer = (baseLuminance, width, height) => {
   // ⚡ Bolt: Try 2x downsampled pass first when image is large (cuts rotation + binarizer work by 75%)
-  if (info.width >= 1000 && info.height >= 800) {
-    const half = downsampleGrayscale2x(baseLuminance, info.width, info.height);
+  if (width >= 1000 && height >= 800) {
+    const half = downsampleGrayscale2x(baseLuminance, width, height);
     const fastResult = detectBarcodeAcrossAngles(half.data, half.width, half.height);
     if (fastResult) {
       return fastResult;
     }
   }
 
-  return detectBarcodeAcrossAngles(baseLuminance, info.width, info.height);
+  return detectBarcodeAcrossAngles(baseLuminance, width, height);
+};
+
+// ⚡ Bolt: Convert 8-bit RGB/grayscale pixels to Rec.601 luminance and stretch 1%-99% contrast
+// via a 256-entry LUT in JS, bypassing libvips's expensive perceptual sRGB->b-w conversion.
+const toNormalizedLuminance = (data, width, height, channels) => {
+  const pixelCount = width * height;
+  const luma = new Uint8ClampedArray(pixelCount);
+  const hist = new Uint32Array(256);
+
+  if (channels >= 3) {
+    for (let i = 0, j = 0; i < pixelCount; i++, j += channels) {
+      const value = (data[j] * 77 + data[j + 1] * 150 + data[j + 2] * 29) >> 8;
+      luma[i] = value;
+      hist[value] += 1;
+    }
+  } else {
+    for (let i = 0; i < pixelCount; i++) {
+      const value = data[i];
+      luma[i] = value;
+      hist[value] += 1;
+    }
+  }
+
+  const tailCount = Math.floor(pixelCount * 0.01);
+  let low = 0;
+  let seen = 0;
+  while (low < 255) {
+    seen += hist[low];
+    if (seen > tailCount) break;
+    low += 1;
+  }
+
+  let high = 255;
+  seen = 0;
+  while (high > 0) {
+    seen += hist[high];
+    if (seen > tailCount) break;
+    high -= 1;
+  }
+
+  if (high > low && (low > 0 || high < 255)) {
+    const lut = new Uint8Array(256);
+    const scale = 255 / (high - low);
+    for (let v = low + 1; v < high; v++) {
+      lut[v] = Math.round((v - low) * scale);
+    }
+    for (let v = high; v < 256; v++) {
+      lut[v] = 255;
+    }
+    for (let i = 0; i < pixelCount; i++) {
+      luma[i] = lut[luma[i]];
+    }
+  }
+
+  return luma;
+};
+
+const prepareBarcodeGrayscale = async (imagePath, operationLabel) => {
+  const meta = await sharp(imagePath, { failOn: 'error', limitInputPixels: 25_000_000 }).metadata();
+  if (!isSupportedSharpMetadata(meta)) {
+    const err = new Error(`Unsupported image format or dimensions for barcode ${operationLabel}.`);
+    err.status = 415;
+    throw err;
+  }
+
+  // ⚡ Bolt: Decode, resize, and flatten alpha only when present, at 2000x1600 max
+  let pipeline = sharp(imagePath, { failOn: 'error', limitInputPixels: 25_000_000 })
+    .rotate()
+    .resize({ width: 2000, height: 1600, fit: 'inside', withoutEnlargement: true });
+  if (meta.hasAlpha) {
+    pipeline = pipeline.flatten({ background: '#ffffff' });
+  }
+
+  const isStandard8Bit = (!meta.depth || meta.depth === 'uchar')
+    && (!meta.space || meta.space === 'srgb' || meta.space === 'rgb' || meta.space === 'b-w');
+  if (!isStandard8Bit) {
+    const { data, info } = await pipeline.grayscale().normalize().raw().toBuffer({ resolveWithObject: true });
+    return {
+      luma: new Uint8ClampedArray(data.buffer, data.byteOffset, data.byteLength),
+      width: info.width,
+      height: info.height,
+    };
+  }
+
+  const { data, info } = await pipeline.raw().toBuffer({ resolveWithObject: true });
+  return {
+    luma: toNormalizedLuminance(data, info.width, info.height, info.channels),
+    width: info.width,
+    height: info.height,
+  };
 };
 
 export const detectBarcode = async (imagePath) => {
-  const meta = await sharp(imagePath, { failOn: 'error', limitInputPixels: 25_000_000 }).metadata();
-  if (!isSupportedSharpMetadata(meta)) {
-    const err = new Error('Unsupported image format or dimensions for barcode detection.');
-    err.status = 415;
-    throw err;
-  }
-  // ⚡ Bolt: Decode, resize, grayscale, and normalize once at 2000x1600 max instead of 4000x3200
-  const { data, info } = await sharp(imagePath, { failOn: 'error', limitInputPixels: 25_000_000 })
-    .rotate()
-    .resize({ width: 2000, height: 1600, fit: 'inside', withoutEnlargement: true })
-    .flatten({ background: '#ffffff' })
-    .grayscale()
-    .normalize()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-
-  return detectBarcodeFromBuffer(data, info);
+  const { luma, width, height } = await prepareBarcodeGrayscale(imagePath, 'detection');
+  return detectBarcodeFromBuffer(luma, width, height);
 };
 
 export const recognizeBarcode = async (imagePath) => {
-  const meta = await sharp(imagePath, { failOn: 'error', limitInputPixels: 25_000_000 }).metadata();
-  if (!isSupportedSharpMetadata(meta)) {
-    const err = new Error('Unsupported image format or dimensions for barcode scan.');
-    err.status = 415;
-    throw err;
-  }
-  // ⚡ Bolt: Decode image once and reuse raw grayscale buffer for OCR fallback if ZXing fails
-  const { data: rawData, info } = await sharp(imagePath, { failOn: 'error', limitInputPixels: 25_000_000 })
-    .rotate()
-    .resize({ width: 2000, height: 1600, fit: 'inside', withoutEnlargement: true })
-    .flatten({ background: '#ffffff' })
-    .grayscale()
-    .normalize()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-
-  const detectedBarcode = detectBarcodeFromBuffer(rawData, info);
+  const { luma, width, height } = await prepareBarcodeGrayscale(imagePath, 'scan');
+  const detectedBarcode = detectBarcodeFromBuffer(luma, width, height);
   if (detectedBarcode) {
     return {
       barcode: detectedBarcode.value,
@@ -258,8 +316,9 @@ export const recognizeBarcode = async (imagePath) => {
   }
 
   // ⚡ Bolt: Downscale OCR fallback to 1200x960 max and skip PNG zlib compression for internal Tesseract buffer
-  const processedImage = await sharp(rawData, {
-    raw: { width: info.width, height: info.height, channels: 1 },
+  const rawBuffer = Buffer.from(luma.buffer, luma.byteOffset, luma.byteLength);
+  const processedImage = await sharp(rawBuffer, {
+    raw: { width, height, channels: 1 },
   })
     .resize({ width: 1200, height: 960, fit: 'inside', withoutEnlargement: true })
     .sharpen({ sigma: 1.2 })
