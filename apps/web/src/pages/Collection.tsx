@@ -848,6 +848,7 @@ export function CollectionPage() {
     setSearchTerm('');
     setStatusFilter('all');
     setGenreFilter('all');
+    searchInputRef.current?.focus();
   }, []);
   const handleRetry = useCallback(() => {
     setReloadToken((n) => n + 1);
