@@ -220,7 +220,20 @@ const heavyEndpointLimiter = createRateLimiter();
 const globalApiLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 300 });
 const apiAuthToken = (process.env.API_AUTH_TOKEN || '').trim();
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-const SAFE_FETCH_SITES = new Set(['same-origin', 'same-site', 'none']);
+const SAFE_FETCH_SITES = new Set(['same-origin', 'none']);
+
+// 🛡️ Sentinel: Enforce Origin-bound Fetch Metadata so same-site requests require an allowlisted Origin
+const isAllowedFetchMetadata = (req) => {
+  const origin = (req.get('origin') || '').trim();
+  const secFetchSite = (req.get('sec-fetch-site') || '').trim().toLowerCase();
+  if (!secFetchSite) {
+    return !origin || allowedCorsOrigins.has(origin);
+  }
+  if (origin) {
+    return allowedCorsOrigins.has(origin) && (SAFE_FETCH_SITES.has(secFetchSite) || secFetchSite === 'same-site');
+  }
+  return SAFE_FETCH_SITES.has(secFetchSite);
+};
 
 // 🛡️ Sentinel: Compare fixed-length HMAC-SHA256 digests so timing does not leak API_AUTH_TOKEN length
 const timingSafeHmacKey = crypto.randomBytes(32);
@@ -260,30 +273,15 @@ app.use('/api', (req, res, next) => {
 app.use('/api', requireAuthIfConfigured);
 
 app.use('/api', (req, res, next) => {
-  const origin = req.get('origin');
-  const secFetchSite = req.get('sec-fetch-site');
-
-  if (!MUTATING_METHODS.has(req.method)) {
-    // 🛡️ Sentinel: Block cross-site GET/HEAD requests (e.g. <img>, <script>, <iframe>) that omit Origin and bypass CORS
-    if (req.path !== '/health' && secFetchSite && !SAFE_FETCH_SITES.has(secFetchSite)) {
-      res.status(403).json({ success: false, message: 'Cross-site request blocked.' });
-      return;
-    }
+  if (!MUTATING_METHODS.has(req.method) && req.path === '/health') {
     next();
     return;
   }
 
-  if (origin) {
-    if (!allowedCorsOrigins.has(origin) || secFetchSite === 'cross-site') {
-      res.status(403).json({ success: false, message: 'Cross-origin request blocked.' });
-      return;
-    }
-    next();
-    return;
-  }
-
-  if (secFetchSite && !SAFE_FETCH_SITES.has(secFetchSite)) {
-    res.status(403).json({ success: false, message: 'Cross-site request blocked.' });
+  // 🛡️ Sentinel: Block cross-site and unvalidated same-site requests (e.g., sibling-port <img>/<script>/<iframe>) across /api
+  if (!isAllowedFetchMetadata(req)) {
+    const message = req.get('origin') ? 'Cross-origin request blocked.' : 'Cross-site request blocked.';
+    res.status(403).json({ success: false, message });
     return;
   }
 
@@ -328,9 +326,8 @@ app.use((req, res, next) => {
 // ⚡ Bolt: Cover filenames include timestamp + random hex, so they are immutable and safely cacheable
 // 🛡️ Sentinel: Rate-limit /uploads, block symlinks and non-JPEG files via lstat, and return 404 JSON on missing covers
 const verifySafeStaticUpload = async (req, res, next) => {
-  const secFetchSite = (req.get('sec-fetch-site') || '').trim().toLowerCase();
-  // 🛡️ Sentinel: Block cross-site GET/HEAD requests to uploaded covers in parity with /api
-  if (secFetchSite && !SAFE_FETCH_SITES.has(secFetchSite)) {
+  // 🛡️ Sentinel: Block cross-site and unvalidated same-site GET/HEAD requests to uploaded covers in parity with /api
+  if (!isAllowedFetchMetadata(req)) {
     res.status(403).json({ success: false, message: 'Cross-site request blocked.' });
     return;
   }

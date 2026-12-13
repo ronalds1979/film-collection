@@ -121,3 +121,8 @@
 **Vulnerability:** `apps/api/server/index.js` enforced `Sec-Fetch-Site` validation across `/api` routes, while `/uploads` (`verifySafeStaticUpload`) only checked `Origin` via `cors()`, allowing cross-site `GET`/`HEAD` requests without an `Origin` header to probe or fetch cover images.
 **Learning:** Route-scoped fetch-metadata guards applied only to `/api` miss sibling static asset mounts (`/uploads`) that serve user-uploaded media.
 **Prevention:** Enforce `SAFE_FETCH_SITES` via `Sec-Fetch-Site` inside `verifySafeStaticUpload` in parity with the `/api` middleware.
+
+## 2026-12-13 - Unvalidated Sec-Fetch-Site: same-site Bypass Without Origin
+**Vulnerability:** `apps/api/server/index.js` included `'same-site'` in `SAFE_FETCH_SITES` without requiring an allowlisted `Origin` header, and compared `sec-fetch-site` case-sensitively on `/api`.
+**Learning:** Browsers send `Sec-Fetch-Site: same-site` without an `Origin` header for non-CORS `GET`/`HEAD` requests (`<img>`, `<script>`, `<iframe>`, `<a download>`) from sibling ports or subdomains, bypassing `cors()` and `allowedCorsOrigins` to reach `/api/movies`, `/api/export`, `/api/search`, and `/uploads/*`.
+**Prevention:** Restrict `SAFE_FETCH_SITES` to `['same-origin', 'none']` when `Origin` is absent, normalize `Sec-Fetch-Site` with `.trim().toLowerCase()`, and allow `same-site` only when paired with a CORS-allowlisted `Origin`.

@@ -469,6 +469,27 @@ test('GET /api rejects Sec-Fetch-Site: cross-site while allowing same-origin and
     });
     assert.equal(blockedMovies.status, 403);
 
+    const blockedSameSiteNoOrigin = await fetch(`http://127.0.0.1:${address.port}/api/movies`, {
+      headers: { 'Sec-Fetch-Site': 'Same-Site' },
+    });
+    assert.equal(blockedSameSiteNoOrigin.status, 403);
+
+    const allowedSameSiteWithCorsOrigin = await fetch(`http://127.0.0.1:${address.port}/api/movies`, {
+      headers: {
+        Origin: 'http://localhost:5173',
+        'Sec-Fetch-Site': 'same-site',
+      },
+    });
+    assert.equal(allowedSameSiteWithCorsOrigin.status, 200);
+
+    const blockedMixedCaseCrossSite = await fetch(`http://127.0.0.1:${address.port}/api/movies`, {
+      headers: {
+        Origin: 'http://localhost:5173',
+        'Sec-Fetch-Site': 'Cross-Site',
+      },
+    });
+    assert.equal(blockedMixedCaseCrossSite.status, 403);
+
     const allowedMovies = await fetch(`http://127.0.0.1:${address.port}/api/movies`, {
       headers: { 'Sec-Fetch-Site': 'same-origin' },
     });
@@ -483,6 +504,11 @@ test('GET /api rejects Sec-Fetch-Site: cross-site while allowing same-origin and
       headers: { 'Sec-Fetch-Site': 'cross-site' },
     });
     assert.equal(blockedUpload.status, 403);
+
+    const blockedSameSiteUpload = await fetch(`http://127.0.0.1:${address.port}/uploads/nonexistent-cover.jpg`, {
+      headers: { 'Sec-Fetch-Site': 'same-site' },
+    });
+    assert.equal(blockedSameSiteUpload.status, 403);
 
     const allowedUpload = await fetch(`http://127.0.0.1:${address.port}/uploads/nonexistent-cover.jpg`, {
       headers: { 'Sec-Fetch-Site': 'same-origin' },
