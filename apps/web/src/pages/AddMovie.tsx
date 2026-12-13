@@ -283,6 +283,8 @@ export function AddMoviePage() {
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [genres, setGenres] = useState<Genre[]>([]);
   const [genreError, setGenreError] = useState<string | null>(null);
+  const [isLoadingGenres, setIsLoadingGenres] = useState(true);
+  const [genreReloadToken, setGenreReloadToken] = useState(0);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [appliedResultKey, setAppliedResultKey] = useState<string | null>(null);
   const [failedPosters, setFailedPosters] = useState<Record<string, boolean>>({});
@@ -318,6 +320,7 @@ export function AddMoviePage() {
 
   useEffect(() => {
     let cancelled = false;
+    setIsLoadingGenres(true);
     const loadGenres = async () => {
       try {
         const response = await fetch(`${API_BASE}/genres`);
@@ -326,15 +329,24 @@ export function AddMoviePage() {
           throw new Error(!Array.isArray(payload) ? payload.message || 'Could not load genres.' : 'Could not load genres.');
         }
         if (!Array.isArray(payload)) throw new Error('The genre list returned an invalid response.');
-        if (!cancelled) setGenres(payload);
+        if (!cancelled) {
+          setGenres(payload);
+          setGenreError(null);
+        }
       } catch (error) {
         if (!cancelled) setGenreError(error instanceof Error ? error.message : 'Could not load genres.');
+      } finally {
+        if (!cancelled) setIsLoadingGenres(false);
       }
     };
     void loadGenres();
     return () => {
       cancelled = true;
     };
+  }, [genreReloadToken]);
+
+  const handleRetryGenres = useCallback(() => {
+    setGenreReloadToken((n) => n + 1);
   }, []);
 
   useEffect(() => {
@@ -1228,6 +1240,8 @@ export function AddMoviePage() {
                 genres={genres}
                 selectedGenreIds={form.genreIds}
                 genreError={genreError}
+                isLoadingGenres={isLoadingGenres}
+                onRetry={handleRetryGenres}
                 onFieldChange={updateForm}
               />
             </Grid>
@@ -1427,7 +1441,7 @@ export function AddMoviePage() {
                 : rotatingCovers.front || rotatingCovers.back
                   ? 'Wait for cover rotation to finish before saving.'
                   : genreError
-                    ? 'Genres could not be loaded; saving is unavailable.'
+                    ? (isLoadingGenres ? 'Retrying genre list...' : 'Genres could not be loaded; saving is unavailable.')
                     : 'Loading genres before saving is enabled...'}
             </Typography>
           )}

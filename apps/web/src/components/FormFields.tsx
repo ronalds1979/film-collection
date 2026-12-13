@@ -1,4 +1,4 @@
-import { ChangeEvent, InputHTMLAttributes, KeyboardEvent, memo, useCallback, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, InputHTMLAttributes, KeyboardEvent, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Autocomplete, Box, Button, Checkbox, Chip, CircularProgress, FormControl, IconButton, InputAdornment, InputLabel, ListItemText, MenuItem, Select, SelectChangeEvent, Stack, TextField, Tooltip, Typography, Alert } from '@mui/material';
 import PhotoCamera from '@mui/icons-material/PhotoCamera';
 import RotateRightRounded from '@mui/icons-material/RotateRightRounded';
@@ -253,19 +253,40 @@ export const GenreSelectField = memo(function GenreSelectField({
   genres,
   selectedGenreIds,
   genreError,
+  isLoadingGenres,
+  onRetry,
   onFieldChange,
 }: {
   genres: Genre[];
   selectedGenreIds: string[];
   genreError: string | null;
+  isLoadingGenres?: boolean;
+  onRetry?: () => void;
   onFieldChange: (field: string, value: string[]) => void;
 }) {
   const genresDisabled = !genres.length || Boolean(genreError);
+  const retriedRef = useRef(false);
+  const retryButtonRef = useRef<HTMLButtonElement>(null);
   const genreNameMap = useMemo(
     () => new Map(genres.map((genre) => [genre.id, genre.name])),
     [genres],
   );
   const selectedGenreSet = useMemo(() => new Set(selectedGenreIds), [selectedGenreIds]);
+
+  useEffect(() => {
+    if (!retriedRef.current || isLoadingGenres) return;
+    retriedRef.current = false;
+    if (genres.length > 0 && !genreError) {
+      document.getElementById('movie-genres-select')?.focus();
+    } else if (genreError) {
+      retryButtonRef.current?.focus();
+    }
+  }, [genres.length, genreError, isLoadingGenres]);
+
+  const handleRetryClick = useCallback(() => {
+    retriedRef.current = true;
+    onRetry?.();
+  }, [onRetry]);
 
   const handleChange = useCallback((event: SelectChangeEvent<string[]>) => {
     const value = event.target.value;
@@ -305,8 +326,21 @@ export const GenreSelectField = memo(function GenreSelectField({
           ))}
         </Select>
       </FormControl>
-      {genreError && <Alert severity="error" sx={{ mt: 1 }}>{genreError}</Alert>}
-      {!genreError && !genres.length && <Typography variant="caption" color="text.secondary">Loading genres...</Typography>}
+      {genreError && (
+        <Alert
+          severity="error"
+          role="alert"
+          sx={{ mt: 1 }}
+          action={onRetry && (
+            <Button ref={retryButtonRef} color="inherit" size="small" disabled={Boolean(isLoadingGenres)} onClick={handleRetryClick}>
+              {isLoadingGenres ? 'Retrying...' : 'Retry'}
+            </Button>
+          )}
+        >
+          {genreError}
+        </Alert>
+      )}
+      {!genreError && !genres.length && <Typography variant="caption" color="text.secondary" role="status" aria-live="polite">Loading genres...</Typography>}
     </>
   );
 });
