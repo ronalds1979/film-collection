@@ -14,6 +14,7 @@ import { ingestMovieSchema, isSafeHttpsUrl, updateMovieSchema } from './schemas/
 import {
   cleanupOrphanedUploads,
   cleanupReplacedCoverFiles,
+  hasUploadDirectoryCapacity,
   prisma,
   projectRoot,
   resolveUploadFilePath,
@@ -570,6 +571,14 @@ app.post('/api/upload-cover', heavyEndpointLimiter, upload.single('image'), asyn
       return;
     }
 
+    if (!(await hasUploadDirectoryCapacity())) {
+      res.status(507).json({
+        success: false,
+        message: 'Cover storage capacity has been reached. Please try again later.',
+      });
+      return;
+    }
+
     const normalizedFilename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.jpg`;
     normalizedPath = path.join(uploadsDir, normalizedFilename);
     const meta = await sharp(req.file.buffer, { failOn: 'error', limitInputPixels: 25_000_000 }).metadata();
@@ -1114,6 +1123,11 @@ async function start() {
   await prisma.$connect();
   await seedGenres();
   cleanupOrphanedUploads().catch(() => {});
+  // 🛡️ Sentinel: Periodically reclaim orphaned uploads on long-running servers (.unref() avoids blocking graceful shutdown)
+  const ORPHAN_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+  setInterval(() => {
+    cleanupOrphanedUploads().catch(() => {});
+  }, ORPHAN_CLEANUP_INTERVAL_MS).unref();
 
   app.listen(port, host, () => {
     console.log(`Film collection API listening on http://${host}:${port}`);

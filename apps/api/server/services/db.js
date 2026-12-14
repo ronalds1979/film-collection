@@ -104,6 +104,22 @@ export const cleanupReplacedCoverFiles = async (previousPaths) => {
   }
 };
 
+export const MAX_UPLOAD_FILES = 10_000;
+
+// 🛡️ Sentinel: Reject symlinked upload directories and cap file count to prevent unbounded disk exhaustion via abandoned uploads
+export const hasUploadDirectoryCapacity = async (maxFiles = MAX_UPLOAD_FILES, targetDir = uploadsDir) => {
+  try {
+    const dirStat = await fs.promises.lstat(targetDir);
+    if (!dirStat.isDirectory() || dirStat.isSymbolicLink()) {
+      return false;
+    }
+    const entries = await fs.promises.readdir(targetDir);
+    return entries.length < maxFiles;
+  } catch {
+    return false;
+  }
+};
+
 export const cleanupOrphanedUploads = async (maxAgeMs = 24 * 60 * 60 * 1000) => {
   let entries;
   try {

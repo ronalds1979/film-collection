@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { once } from 'node:events';
 import { updateMovie } from '../../apps/api/server/controllers/movieController.js';
 import { ingestMovieSchema, isSafeHttpUrl, isSafeHttpsUrl } from '../../apps/api/server/schemas/movie.js';
@@ -518,5 +521,23 @@ test('GET /api rejects Sec-Fetch-Site: cross-site while allowing same-origin and
     prisma.movie.findMany = origMovieFindMany;
     await new Promise((resolve) => server.close(resolve));
     await prisma.$disconnect().catch(() => {});
+  }
+});
+
+test('hasUploadDirectoryCapacity enforces max file count and rejects non-directories', async () => {
+  const { hasUploadDirectoryCapacity } = await import('../../apps/api/server/services/db.js');
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'film-upload-cap-'));
+  try {
+    const fileOne = path.join(tmpDir, 'one.jpg');
+    const fileTwo = path.join(tmpDir, 'two.jpg');
+    await fs.promises.writeFile(fileOne, 'a');
+    assert.equal(await hasUploadDirectoryCapacity(2, tmpDir), true);
+
+    await fs.promises.writeFile(fileTwo, 'b');
+    assert.equal(await hasUploadDirectoryCapacity(2, tmpDir), false);
+    assert.equal(await hasUploadDirectoryCapacity(2, fileOne), false);
+    assert.equal(await hasUploadDirectoryCapacity(2, path.join(tmpDir, 'missing')), false);
+  } finally {
+    await fs.promises.rm(tmpDir, { recursive: true, force: true });
   }
 });

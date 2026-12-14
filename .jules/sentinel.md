@@ -126,3 +126,8 @@
 **Vulnerability:** `apps/api/server/index.js` included `'same-site'` in `SAFE_FETCH_SITES` without requiring an allowlisted `Origin` header, and compared `sec-fetch-site` case-sensitively on `/api`.
 **Learning:** Browsers send `Sec-Fetch-Site: same-site` without an `Origin` header for non-CORS `GET`/`HEAD` requests (`<img>`, `<script>`, `<iframe>`, `<a download>`) from sibling ports or subdomains, bypassing `cors()` and `allowedCorsOrigins` to reach `/api/movies`, `/api/export`, `/api/search`, and `/uploads/*`.
 **Prevention:** Restrict `SAFE_FETCH_SITES` to `['same-origin', 'none']` when `Origin` is absent, normalize `Sec-Fetch-Site` with `.trim().toLowerCase()`, and allow `same-site` only when paired with a CORS-allowlisted `Origin`.
+
+## 2026-12-14 - Unbounded Cover Upload Directory Growth & Startup-Only Orphan Cleanup
+**Vulnerability:** `POST /api/upload-cover` (`apps/api/server/index.js`) wrote JPEGs to `uploadsDir` without checking directory capacity, and `cleanupOrphanedUploads()` only ran once at server startup.
+**Learning:** Pre-ingest cover uploads allow abandoned uploads or repeated upload requests (up to rate limits) to accumulate unboundedly on long-running processes without periodic reclamation.
+**Prevention:** Enforce `hasUploadDirectoryCapacity()` (`MAX_UPLOAD_FILES = 10_000`) in `POST /api/upload-cover` and schedule an hourly `.unref()` interval for `cleanupOrphanedUploads()` in `start()`.
