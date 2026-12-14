@@ -275,6 +275,8 @@ export function AddMoviePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadMovieToken, setReloadMovieToken] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const justResetRef = useRef(false);
   const scanBarcodeInputRef = useRef<HTMLInputElement>(null);
   const chooseBarcodeInputRef = useRef<HTMLInputElement>(null);
   const lookupTriggerRef = useRef<() => void>(() => {});
@@ -961,9 +963,14 @@ export function AddMoviePage() {
     <Container maxWidth="lg" sx={{ py: 4 }}>
       <Paper sx={{ p: { xs: 1.75, sm: 3 }, borderRadius: 3, background: 'rgba(18,28,46,0.9)' }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} spacing={1.5} sx={{ mb: 2 }}>
-          <Typography variant="h4" component="h1" sx={{ fontWeight: 800 }}>
-            {isEditing ? `Edit ${form.title || 'movie'}` : 'Capture and catalog a physical movie'}
-          </Typography>
+          <Stack direction="row" alignItems="center" spacing={1.5} flexWrap="wrap" useFlexGap>
+            <Typography variant="h4" component="h1" sx={{ fontWeight: 800 }}>
+              {isEditing ? `Edit ${form.title || 'movie'}` : 'Capture and catalog a physical movie'}
+            </Typography>
+            {isDirty && !loadError && (
+              <Chip size="small" color="warning" variant="outlined" label="Unsaved changes" />
+            )}
+          </Stack>
           {isEditing && !loadError && (
             <Button
               variant="outlined"
@@ -1029,7 +1036,7 @@ export function AddMoviePage() {
             {loadError}
           </Alert>
         ) : (
-        <Box component="form" onSubmit={handleSubmit}>
+        <Box component="form" ref={formRef} onSubmit={handleSubmit}>
           <Paper sx={{ p: 2.5, mb: 3, borderRadius: 2, background: 'rgba(11,19,33,0.9)' }}>
             <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ mb: 0.5 }}>
               <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>1. Identify the movie</Typography>
@@ -1453,19 +1460,29 @@ export function AddMoviePage() {
         open={confirmResetOpen}
         onClose={() => setConfirmResetOpen(false)}
         aria-labelledby="confirm-reset-title"
+        aria-describedby="confirm-reset-description"
+        TransitionProps={{
+          onExited: () => {
+            if (justResetRef.current) {
+              justResetRef.current = false;
+              requestAnimationFrame(() => formRef.current?.querySelector<HTMLInputElement>('input[required]')?.focus());
+            }
+          },
+        }}
       >
         <DialogTitle id="confirm-reset-title">Reset movie intake form?</DialogTitle>
         <DialogContent>
-          <DialogContentText>
+          <DialogContentText id="confirm-reset-description">
             This will clear all entered fields, metadata search results, and attached cover previews.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setConfirmResetOpen(false)}>Keep editing</Button>
+          <Button autoFocus onClick={() => setConfirmResetOpen(false)}>Keep editing</Button>
           <Button
             color="error"
             variant="contained"
             onClick={() => {
+              justResetRef.current = true;
               resetIntake();
               setConfirmResetOpen(false);
             }}
@@ -1478,15 +1495,16 @@ export function AddMoviePage() {
         open={Boolean(pendingLeaveTarget)}
         onClose={() => setPendingLeaveTarget(null)}
         aria-labelledby="confirm-discard-title"
+        aria-describedby="confirm-discard-description"
       >
         <DialogTitle id="confirm-discard-title">Discard unsaved changes?</DialogTitle>
         <DialogContent>
-          <DialogContentText>
+          <DialogContentText id="confirm-discard-description">
             You have unsaved changes on this movie edition. Leaving now will discard them.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setPendingLeaveTarget(null)}>Keep editing</Button>
+          <Button autoFocus onClick={() => setPendingLeaveTarget(null)}>Keep editing</Button>
           <Button
             color="error"
             variant="contained"
