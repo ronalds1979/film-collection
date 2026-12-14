@@ -296,6 +296,8 @@ const MovieCarouselRow = memo(function MovieCarouselRow({ genre, movies, onSelec
   onSelect: (movie: Movie) => void;
 }) {
   const carouselRef = useRef<HTMLDivElement>(null);
+  const leftButtonRef = useRef<HTMLButtonElement>(null);
+  const rightButtonRef = useRef<HTMLButtonElement>(null);
   const scrollRafRef = useRef<number | null>(null);
   const checkLoadMoreRef = useRef(false);
   const [renderedCount, setRenderedCount] = useState(INITIAL_CAROUSEL_ITEMS);
@@ -319,8 +321,16 @@ const MovieCarouselRow = memo(function MovieCarouselRow({ genre, movies, onSelec
     const el = carouselRef.current;
     if (!el) return;
     const { scrollLeft, clientWidth, scrollWidth } = el;
-    setCanScrollLeft(scrollLeft > 4);
-    setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 4);
+    const nextLeft = scrollLeft > 4;
+    const nextRight = scrollLeft + clientWidth < scrollWidth - 4;
+    // Preserve keyboard focus when the active scroll button hits its boundary and becomes disabled
+    if (!nextLeft && document.activeElement === leftButtonRef.current && nextRight) {
+      rightButtonRef.current?.focus();
+    } else if (!nextRight && document.activeElement === rightButtonRef.current && nextLeft) {
+      leftButtonRef.current?.focus();
+    }
+    setCanScrollLeft(nextLeft);
+    setCanScrollRight(nextRight);
     if (checkLoadMoreRef.current) {
       checkLoadMoreRef.current = false;
       if (scrollLeft + clientWidth >= scrollWidth - 400) {
@@ -388,6 +398,7 @@ const MovieCarouselRow = memo(function MovieCarouselRow({ genre, movies, onSelec
           <Tooltip title="Scroll left">
             <span>
               <IconButton
+                ref={leftButtonRef}
                 aria-label={`Scroll ${genre.name} movies left`}
                 disabled={!canScrollLeft}
                 onClick={() => carouselRef.current?.scrollBy({ left: -420, behavior: scrollBehavior() })}
@@ -399,6 +410,7 @@ const MovieCarouselRow = memo(function MovieCarouselRow({ genre, movies, onSelec
           <Tooltip title="Scroll right">
             <span>
               <IconButton
+                ref={rightButtonRef}
                 aria-label={`Scroll ${genre.name} movies right`}
                 disabled={!canScrollRight}
                 onClick={() => {
@@ -422,6 +434,7 @@ const MovieCarouselRow = memo(function MovieCarouselRow({ genre, movies, onSelec
           gap: 1.5,
           overflowX: 'auto',
           scrollBehavior: 'smooth',
+          '@media (prefers-reduced-motion: reduce)': { scrollBehavior: 'auto' },
           scrollSnapType: 'x mandatory',
           pb: 1,
           '&::-webkit-scrollbar': { height: 8 },

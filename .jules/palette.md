@@ -19,3 +19,7 @@
 ## 2026-12-05 - Restoring Keyboard Focus on Conditional Clear Adornments
 **Learning:** Conditionally rendering an MUI `endAdornment` `IconButton` (like Clear search/title/barcode) unmounts the button as soon as the field becomes empty, dropping keyboard and screen-reader focus back to `document.body`.
 **Action:** Pair conditional clear `IconButton` clicks with `inputRef.current?.focus()` and support `Escape` to clear non-empty inputs so keyboard users remain inside the field.
+
+## 2026-12-14 - Preserving Focus When Carousel Scroll Buttons Reach Boundaries
+**Learning:** Disabling a focused MUI `IconButton` (such as a carousel `Scroll left` or `Scroll right` button) synchronously blurs the element to `document.body` during React commit—before `useEffect` can inspect `document.activeElement`.
+**Action:** Check `document.activeElement` inside the scroll-bounds update handler *before* calling `setCanScrollLeft(false)`/`setCanScrollRight(false)` and transfer focus to the enabled sibling scroll button, while pairing container `scrollBehavior` with `prefers-reduced-motion: reduce`.
