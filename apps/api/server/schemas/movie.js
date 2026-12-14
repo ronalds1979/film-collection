@@ -237,6 +237,22 @@ export const ingestMovieSchema = z.object({
   editionNotes: z.string().trim().max(10000).optional().nullable(),
 });
 
+// 🛡️ Sentinel: Bound database integer IDs to signed 32-bit INT max so oversized IDs fail validation instead of crashing Prisma with 500 errors
+export const MAX_DB_INT32 = 2_147_483_647;
+
+export const isValidRecordId = (value) => (
+  Number.isSafeInteger(value) && value >= 1 && value <= MAX_DB_INT32
+);
+
 export const updateMovieSchema = ingestMovieSchema.extend({
-  editionId: z.preprocess((val) => Number(val), z.number().int().min(1, 'A valid edition is required.')),
+  editionId: z.preprocess(
+    normalizeOptionalNumericInput,
+    z.number({
+      required_error: 'A valid edition is required.',
+      invalid_type_error: 'A valid edition is required.',
+    })
+      .int('A valid edition is required.')
+      .min(1, 'A valid edition is required.')
+      .max(MAX_DB_INT32, 'A valid edition is required.'),
+  ),
 });

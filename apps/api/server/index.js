@@ -10,7 +10,7 @@ import sharp from 'sharp';
 import { fileURLToPath } from 'url';
 import { isSupportedSharpMetadata, isValidRetailBarcode, recognizeBarcode } from './ocr.js';
 import { lookupMetadata, readBoundedJson } from './services/metadata.js';
-import { ingestMovieSchema, isSafeHttpsUrl, updateMovieSchema } from './schemas/movie.js';
+import { ingestMovieSchema, isSafeHttpsUrl, isValidRecordId, updateMovieSchema } from './schemas/movie.js';
 import {
   cleanupOrphanedUploads,
   cleanupReplacedCoverFiles,
@@ -499,7 +499,7 @@ app.get('/api/movies', async (req, res, next) => {
 // ⚡ Bolt: Single-movie endpoint avoids loading the entire catalog on edit page open
 app.get('/api/movies/:id', async (req, res, next) => {
   const movieId = Number(req.params.id);
-  if (!Number.isSafeInteger(movieId) || movieId < 1) {
+  if (!isValidRecordId(movieId)) {
     return res.status(400).json({ message: 'A valid movie ID is required.' });
   }
 
@@ -782,7 +782,7 @@ app.post('/api/ingest', heavyEndpointLimiter, async (req, res, next) => {
 app.put('/api/movies/:id', heavyEndpointLimiter, async (req, res, next) => {
   try {
     const movieId = Number(req.params.id);
-    if (!Number.isSafeInteger(movieId) || movieId < 1) {
+    if (!isValidRecordId(movieId)) {
       res.status(400).json({ message: 'A valid movie ID is required.' });
       return;
     }

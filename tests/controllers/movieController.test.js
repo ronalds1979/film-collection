@@ -5,7 +5,7 @@ import os from 'os';
 import path from 'path';
 import { once } from 'node:events';
 import { updateMovie } from '../../apps/api/server/controllers/movieController.js';
-import { ingestMovieSchema, isSafeHttpUrl, isSafeHttpsUrl } from '../../apps/api/server/schemas/movie.js';
+import { ingestMovieSchema, isSafeHttpUrl, isSafeHttpsUrl, MAX_DB_INT32, updateMovieSchema } from '../../apps/api/server/schemas/movie.js';
 import { readBoundedJson, toTmdbResult } from '../../apps/api/server/services/metadata.js';
 
 test('updateMovie validation', async (t) => {
@@ -539,5 +539,44 @@ test('hasUploadDirectoryCapacity enforces max file count and rejects non-directo
     assert.equal(await hasUploadDirectoryCapacity(2, path.join(tmpDir, 'missing')), false);
   } finally {
     await fs.promises.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('32-bit integer ID bounds reject overflowing movieId and editionId values with 400', async () => {
+  const { app, prisma } = await import('../../apps/api/server/index.js');
+  const overflowId = String(MAX_DB_INT32 + 1);
+
+  assert.equal(updateMovieSchema.safeParse({ title: 'Test', editionId: MAX_DB_INT32 + 1 }).success, false);
+  assert.equal(updateMovieSchema.safeParse({ title: 'Test', editionId: true }).success, false);
+  assert.equal(updateMovieSchema.safeParse({ title: 'Test', editionId: '' }).success, false);
+  assert.equal(updateMovieSchema.safeParse({ title: 'Test', editionId: MAX_DB_INT32 }).success, true);
+
+  let statusCode;
+  const res = {
+    status: (code) => {
+      statusCode = code;
+      return res;
+    },
+    json: () => res,
+  };
+  await updateMovie({ params: { id: overflowId }, body: {} }, res);
+  assert.equal(statusCode, 400);
+
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const getRes = await fetch(`http://127.0.0.1:${address.port}/api/movies/${overflowId}`);
+    assert.equal(getRes.status, 400);
+    const putRes = await fetch(`http://127.0.0.1:${address.port}/api/movies/${overflowId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Test', editionId: 1 }),
+    });
+    assert.equal(putRes.status, 400);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await prisma.$disconnect().catch(() => {});
   }
 });

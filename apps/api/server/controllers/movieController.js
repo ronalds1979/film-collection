@@ -1,5 +1,5 @@
 import { cleanupReplacedCoverFiles, prisma, seedGenres, verifyUploadedCoversExist } from '../services/db.js';
-import { ingestMovieSchema, isSafeHttpsUrl, updateMovieSchema } from '../schemas/movie.js';
+import { ingestMovieSchema, isSafeHttpsUrl, isValidRecordId, updateMovieSchema } from '../schemas/movie.js';
 import { lookupMetadata, readBoundedJson } from '../services/metadata.js';
 import { isValidRetailBarcode } from '../ocr.js';
 
@@ -140,7 +140,7 @@ export const getMovies = async (req, res, next) => {
 
 export const getMovieById = async (req, res, next) => {
   const movieId = Number(req.params.id);
-  if (!Number.isSafeInteger(movieId) || movieId < 1) {
+  if (!isValidRecordId(movieId)) {
     return res.status(400).json({ message: 'A valid movie ID is required.' });
   }
 
@@ -304,7 +304,7 @@ export const ingestMovie = async (req, res, next) => {
 
 export const updateMovie = async (req, res, next) => {
   const movieId = Number(req.params.id);
-  if (!Number.isSafeInteger(movieId) || movieId < 1) {
+  if (!isValidRecordId(movieId)) {
     return res.status(400).json({ message: 'A valid movie ID is required.' });
   }
 
