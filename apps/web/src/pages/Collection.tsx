@@ -295,14 +295,43 @@ const MovieCarouselRow = memo(function MovieCarouselRow({ genre, movies, onSelec
   movies: Movie[];
   onSelect: (movie: Movie) => void;
 }) {
+  const shelfRef = useRef<HTMLDivElement>(null);
   const carouselRef = useRef<HTMLDivElement>(null);
   const leftButtonRef = useRef<HTMLButtonElement>(null);
   const rightButtonRef = useRef<HTMLButtonElement>(null);
   const scrollRafRef = useRef<number | null>(null);
   const checkLoadMoreRef = useRef(false);
+  // ⚡ Bolt: Defer mounting poster cards and measuring scrollWidth until the shelf nears the viewport
+  // so off-screen shelves keep content-visibility: auto intact and skip initial card/Tooltip trees.
+  const [hasEnteredViewport, setHasEnteredViewport] = useState(
+    () => typeof IntersectionObserver === 'undefined',
+  );
   const [renderedCount, setRenderedCount] = useState(INITIAL_CAROUSEL_ITEMS);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+
+  useEffect(() => {
+    if (hasEnteredViewport) return;
+    const node = shelfRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setHasEnteredViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (let i = 0; i < entries.length; i++) {
+          if (entries[i].isIntersecting) {
+            setHasEnteredViewport(true);
+            observer.disconnect();
+            break;
+          }
+        }
+      },
+      { rootMargin: '400px 0px' },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasEnteredViewport]);
 
   useEffect(() => {
     setRenderedCount(INITIAL_CAROUSEL_ITEMS);
@@ -354,9 +383,14 @@ const MovieCarouselRow = memo(function MovieCarouselRow({ genre, movies, onSelec
     scheduleScrollBounds(true);
   }, [scheduleScrollBounds]);
 
-  useEffect(() => subscribeCarouselResize(() => scheduleScrollBounds(false)), [scheduleScrollBounds]);
+  useEffect(() => {
+    if (!hasEnteredViewport) return;
+    return subscribeCarouselResize(() => scheduleScrollBounds(false));
+  }, [hasEnteredViewport, scheduleScrollBounds]);
 
   useEffect(() => {
+    // ⚡ Bolt: Skip forced scrollWidth reads on off-screen shelves until they enter the viewport
+    if (!hasEnteredViewport) return;
     // ⚡ Bolt: Coalesce mount/expansion bounds checks via rAF so N mounted shelves batch layout reads
     scheduleScrollBounds(false);
     return () => {
@@ -365,7 +399,7 @@ const MovieCarouselRow = memo(function MovieCarouselRow({ genre, movies, onSelec
         scrollRafRef.current = null;
       }
     };
-  }, [movies, visibleMovies.length, scheduleScrollBounds]);
+  }, [hasEnteredViewport, movies, visibleMovies.length, scheduleScrollBounds]);
 
   const scrollBehavior = (): ScrollBehavior => (
     typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -375,6 +409,7 @@ const MovieCarouselRow = memo(function MovieCarouselRow({ genre, movies, onSelec
 
   return (
     <Paper
+      ref={shelfRef}
       sx={{
         p: { xs: 1.5, sm: 2.5 },
         borderRadius: 3,
@@ -436,14 +471,17 @@ const MovieCarouselRow = memo(function MovieCarouselRow({ genre, movies, onSelec
           scrollBehavior: 'smooth',
           '@media (prefers-reduced-motion: reduce)': { scrollBehavior: 'auto' },
           scrollSnapType: 'x mandatory',
+          minHeight: hasEnteredViewport ? undefined : { xs: 295, sm: 340 },
           pb: 1,
           '&::-webkit-scrollbar': { height: 8 },
           '&::-webkit-scrollbar-thumb': { backgroundColor: 'rgba(138,180,255,0.35)', borderRadius: 4 },
         }}
       >
-        {visibleMovies.map((movie) => (
-          <MoviePosterCard key={movie.id} movie={movie} onSelect={onSelect} />
-        ))}
+        {hasEnteredViewport
+          ? visibleMovies.map((movie) => (
+            <MoviePosterCard key={movie.id} movie={movie} onSelect={onSelect} />
+          ))
+          : null}
       </Box>
     </Paper>
   );
