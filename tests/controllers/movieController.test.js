@@ -525,18 +525,28 @@ test('GET /api rejects Sec-Fetch-Site: cross-site while allowing same-origin and
 });
 
 test('hasUploadDirectoryCapacity enforces max file count and rejects non-directories', async () => {
-  const { hasUploadDirectoryCapacity } = await import('../../apps/api/server/services/db.js');
+  const { hasUploadDirectoryCapacity, isSafeUploadsDirectory } = await import('../../apps/api/server/services/db.js');
   const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'film-upload-cap-'));
   try {
     const fileOne = path.join(tmpDir, 'one.jpg');
     const fileTwo = path.join(tmpDir, 'two.jpg');
     await fs.promises.writeFile(fileOne, 'a');
+    assert.equal(await isSafeUploadsDirectory(tmpDir), true);
+    assert.equal(await isSafeUploadsDirectory(fileOne), false);
+    assert.equal(await isSafeUploadsDirectory(path.join(tmpDir, 'missing')), false);
     assert.equal(await hasUploadDirectoryCapacity(2, tmpDir), true);
 
     await fs.promises.writeFile(fileTwo, 'b');
     assert.equal(await hasUploadDirectoryCapacity(2, tmpDir), false);
     assert.equal(await hasUploadDirectoryCapacity(2, fileOne), false);
     assert.equal(await hasUploadDirectoryCapacity(2, path.join(tmpDir, 'missing')), false);
+
+    const linkDir = path.join(tmpDir, 'linked-uploads');
+    const realSubDir = path.join(tmpDir, 'real-uploads');
+    await fs.promises.mkdir(realSubDir);
+    await fs.promises.symlink(realSubDir, linkDir, 'junction');
+    assert.equal(await isSafeUploadsDirectory(linkDir), false);
+    assert.equal(await hasUploadDirectoryCapacity(2, linkDir), false);
   } finally {
     await fs.promises.rm(tmpDir, { recursive: true, force: true });
   }

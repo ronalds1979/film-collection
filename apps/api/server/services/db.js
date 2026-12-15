@@ -29,6 +29,18 @@ export const resolveUploadFilePath = (uploadPath) => {
   return resolved.startsWith(uploadsRoot) ? resolved : null;
 };
 
+export const MAX_UPLOAD_FILES = 10_000;
+
+// 🛡️ Sentinel: Verify the uploads root itself is a real directory and not a symlink/junction before reading, writing, or unlinking covers
+export const isSafeUploadsDirectory = async (targetDir = uploadsDir) => {
+  try {
+    const dirStat = await fs.promises.lstat(targetDir);
+    return dirStat.isDirectory() && !dirStat.isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
+
 export const verifyUploadedCoversExist = async (payload, fields) => {
   const checks = [];
   for (const field of fields) {
@@ -40,15 +52,18 @@ export const verifyUploadedCoversExist = async (payload, fields) => {
     if (!resolved) {
       return `${field} must reference an uploaded cover image.`;
     }
-    checks.push(
-      fs.promises.lstat(resolved).then(
-        (stat) => (stat.isFile() && !stat.isSymbolicLink() ? null : `${field} references a missing uploaded cover image.`),
-        () => `${field} references a missing uploaded cover image.`,
-      ),
-    );
+    checks.push({ field, resolved });
   }
   if (!checks.length) return null;
-  const errors = await Promise.all(checks);
+  if (!(await isSafeUploadsDirectory())) {
+    return `${checks[0].field} references a missing uploaded cover image.`;
+  }
+  const errors = await Promise.all(
+    checks.map(({ field, resolved }) => fs.promises.lstat(resolved).then(
+      (stat) => (stat.isFile() && !stat.isSymbolicLink() ? null : `${field} references a missing uploaded cover image.`),
+      () => `${field} references a missing uploaded cover image.`,
+    )),
+  );
   return errors.find(Boolean) || null;
 };
 
@@ -57,7 +72,7 @@ export const cleanupReplacedCoverFiles = async (previousPaths) => {
   const candidates = uniquePaths
     .map((oldPath) => ({ oldPath, resolved: resolveUploadFilePath(oldPath) }))
     .filter((item) => Boolean(item.resolved));
-  if (!candidates.length) return;
+  if (!candidates.length || !(await isSafeUploadsDirectory())) return;
 
   const validPaths = candidates.map((item) => item.oldPath);
   // ⚡ Bolt: Batch all replaced-cover DB reference checks into two queries instead of 2 queries per path
@@ -104,13 +119,10 @@ export const cleanupReplacedCoverFiles = async (previousPaths) => {
   }
 };
 
-export const MAX_UPLOAD_FILES = 10_000;
-
 // 🛡️ Sentinel: Reject symlinked upload directories and cap file count to prevent unbounded disk exhaustion via abandoned uploads
 export const hasUploadDirectoryCapacity = async (maxFiles = MAX_UPLOAD_FILES, targetDir = uploadsDir) => {
   try {
-    const dirStat = await fs.promises.lstat(targetDir);
-    if (!dirStat.isDirectory() || dirStat.isSymbolicLink()) {
+    if (!(await isSafeUploadsDirectory(targetDir))) {
       return false;
     }
     const entries = await fs.promises.readdir(targetDir);
@@ -121,6 +133,9 @@ export const hasUploadDirectoryCapacity = async (maxFiles = MAX_UPLOAD_FILES, ta
 };
 
 export const cleanupOrphanedUploads = async (maxAgeMs = 24 * 60 * 60 * 1000) => {
+  if (!(await isSafeUploadsDirectory())) {
+    return;
+  }
   let entries;
   try {
     entries = await fs.promises.readdir(uploadsDir, { withFileTypes: true });
@@ -132,7 +147,7 @@ export const cleanupOrphanedUploads = async (maxAgeMs = 24 * 60 * 60 * 1000) => 
   }
 
   const cutoffMs = Date.now() - maxAgeMs;
-  const jpgEntries = entries.filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.jpg'));
+  const jpgEntries = entries.filter((entry) => entry.isFile() && SAFE_UPLOAD_FILENAME_REGEX.test(entry.name));
   // ⚡ Bolt: Stat candidate upload files concurrently instead of sequentially
   const statResults = await Promise.all(
     jpgEntries.map(async (entry) => {

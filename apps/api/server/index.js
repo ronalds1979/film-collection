@@ -15,6 +15,7 @@ import {
   cleanupOrphanedUploads,
   cleanupReplacedCoverFiles,
   hasUploadDirectoryCapacity,
+  isSafeUploadsDirectory,
   prisma,
   projectRoot,
   resolveUploadFilePath,
@@ -345,6 +346,10 @@ const verifySafeStaticUpload = async (req, res, next) => {
   }
   const resolved = resolveUploadFilePath(`/uploads${decodedPath}`);
   if (!resolved || !resolved.toLowerCase().endsWith('.jpg')) {
+    res.status(404).json({ success: false, message: 'Uploaded cover not found.' });
+    return;
+  }
+  if (!(await isSafeUploadsDirectory())) {
     res.status(404).json({ success: false, message: 'Uploaded cover not found.' });
     return;
   }

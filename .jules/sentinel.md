@@ -131,3 +131,8 @@
 **Vulnerability:** `POST /api/upload-cover` (`apps/api/server/index.js`) wrote JPEGs to `uploadsDir` without checking directory capacity, and `cleanupOrphanedUploads()` only ran once at server startup.
 **Learning:** Pre-ingest cover uploads allow abandoned uploads or repeated upload requests (up to rate limits) to accumulate unboundedly on long-running processes without periodic reclamation.
 **Prevention:** Enforce `hasUploadDirectoryCapacity()` (`MAX_UPLOAD_FILES = 10_000`) in `POST /api/upload-cover` and schedule an hourly `.unref()` interval for `cleanupOrphanedUploads()` in `start()`.
+
+## 2026-12-15 - Uploads Root Symlink Bypass in Cover Serving and Orphan Cleanup
+**Vulnerability:** `hasUploadDirectoryCapacity()` checked `lstat(uploadsDir)` on upload, while `verifySafeStaticUpload()` (`apps/api/server/index.js`), `verifyUploadedCoversExist()`, `cleanupReplacedCoverFiles()`, and `cleanupOrphanedUploads()` (`apps/api/server/services/db.js`) operated on `uploadsDir` without verifying that `uploadsDir` itself was not a symlink/junction.
+**Learning:** Checking `lstat()` only on leaf files (`uploadsDir/<file>`) still resolves through a symlinked or junctioned `uploadsDir` parent directory, allowing reads or `unlink()` calls against the symlink target.
+**Prevention:** Enforce `isSafeUploadsDirectory()` (`lstat(uploadsDir)` is a real non-symlink directory) across all upload serving, verification, replacement cleanup, and orphan cleanup entrypoints.
