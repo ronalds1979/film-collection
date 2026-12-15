@@ -23,3 +23,7 @@
 ## 2026-12-14 - Preserving Focus When Carousel Scroll Buttons Reach Boundaries
 **Learning:** Disabling a focused MUI `IconButton` (such as a carousel `Scroll left` or `Scroll right` button) synchronously blurs the element to `document.body` during React commit—before `useEffect` can inspect `document.activeElement`.
 **Action:** Check `document.activeElement` inside the scroll-bounds update handler *before* calling `setCanScrollLeft(false)`/`setCanScrollRight(false)` and transfer focus to the enabled sibling scroll button, while pairing container `scrollBehavior` with `prefers-reduced-motion: reduce`.
+
+## 2026-12-15 - MUI Chip `clickable={false}` with `onClick` and Dismissible Alert Focus Loss
+**Learning:** Passing an `onClick` handler to a Material UI `<Chip clickable={false}>` still renders it with `role="button"` and `tabIndex={0}`, creating a dead-click interactive stop for active items; similarly, dismissing an MUI `<Alert onClose>` or conditional `Clear results` button unmounts the focused element to `document.body`.
+**Action:** Omit `onClick` (pass `undefined`) on active/non-interactive `<Chip>` items, and restore focus to the initiating control (`scanBarcodeButtonRef`, `lookupButtonRef`, `saveButtonRef`) inside `onClose` and conditional clear handlers.

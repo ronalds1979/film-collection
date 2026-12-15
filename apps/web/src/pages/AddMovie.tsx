@@ -101,6 +101,7 @@ const MetadataResultCard = memo(function MetadataResultCard({
         <Button
           variant={isApplied ? 'contained' : 'outlined'}
           aria-pressed={isApplied}
+          aria-label={isApplied ? `Applied metadata for ${result.title}` : `Use metadata for ${result.title}`}
           onClick={() => onApply(result, resultKey)}
           sx={{ alignSelf: { md: 'center' }, flexShrink: 0 }}
         >
@@ -278,7 +279,10 @@ export function AddMoviePage() {
   const formRef = useRef<HTMLFormElement>(null);
   const justResetRef = useRef(false);
   const scanBarcodeInputRef = useRef<HTMLInputElement>(null);
+  const scanBarcodeButtonRef = useRef<HTMLButtonElement>(null);
   const chooseBarcodeInputRef = useRef<HTMLInputElement>(null);
+  const lookupButtonRef = useRef<HTMLButtonElement>(null);
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
   const lookupTriggerRef = useRef<() => void>(() => {});
   const [editingEditionId, setEditingEditionId] = useState<number | null>(null);
   const [movieEditions, setMovieEditions] = useState<Edition[]>([]);
@@ -1006,11 +1010,7 @@ export function AddMoviePage() {
                     color={isCurrent ? 'primary' : 'default'}
                     variant={isCurrent ? 'filled' : 'outlined'}
                     aria-current={isCurrent ? 'true' : undefined}
-                    onClick={() => {
-                      if (!isCurrent) {
-                        requestNavigation(`/edit-movie/${movieId}?editionId=${ed.id}`);
-                      }
-                    }}
+                    onClick={isCurrent ? undefined : () => requestNavigation(`/edit-movie/${movieId}?editionId=${ed.id}`)}
                   />
                 );
               })}
@@ -1083,6 +1083,7 @@ export function AddMoviePage() {
               <Grid item xs={12} md={7}>
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
                   <Button
+                    ref={scanBarcodeButtonRef}
                     type="button"
                     variant="outlined"
                     disabled={isReadingBarcode}
@@ -1131,6 +1132,7 @@ export function AddMoviePage() {
                     }}
                   />
                   <Button
+                    ref={lookupButtonRef}
                     variant="contained"
                     onClick={() => void handleLookupMetadata()}
                     disabled={isLookingUpMetadata || isReadingBarcode}
@@ -1147,6 +1149,10 @@ export function AddMoviePage() {
                 role={barcodeScanStatus.severity === 'error' ? 'alert' : 'status'}
                 aria-live={barcodeScanStatus.severity === 'error' ? 'assertive' : 'polite'}
                 severity={barcodeScanStatus.severity}
+                onClose={() => {
+                  setBarcodeScanStatus(null);
+                  scanBarcodeButtonRef.current?.focus();
+                }}
                 sx={{ mt: 2 }}
               >
                 {barcodeScanStatus.message}
@@ -1157,7 +1163,10 @@ export function AddMoviePage() {
                 role={getStatusSeverity(lookupStatusMessage) === 'error' ? 'alert' : 'status'}
                 aria-live={getStatusSeverity(lookupStatusMessage) === 'error' ? 'assertive' : 'polite'}
                 severity={getStatusSeverity(lookupStatusMessage)}
-                onClose={() => setLookupStatusMessage(null)}
+                onClose={() => {
+                  setLookupStatusMessage(null);
+                  lookupButtonRef.current?.focus();
+                }}
                 sx={{ mt: 2 }}
               >
                 {lookupStatusMessage}
@@ -1176,6 +1185,7 @@ export function AddMoviePage() {
                     onClick={() => {
                       setSearchResults([]);
                       setAppliedResultKey(null);
+                      lookupButtonRef.current?.focus();
                     }}
                   >
                     Clear results
@@ -1407,6 +1417,11 @@ export function AddMoviePage() {
             const clearStatus = () => {
               setStatusMessage(null);
               setSavedMovieTitle(null);
+              if (saveButtonRef.current && !saveButtonRef.current.disabled) {
+                saveButtonRef.current.focus();
+              } else {
+                formRef.current?.querySelector<HTMLInputElement>('input[required]')?.focus();
+              }
             };
             return (
               <Alert
@@ -1434,7 +1449,7 @@ export function AddMoviePage() {
           })()}
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mt: 4 }}>
-            <Button type="submit" variant="contained" size="large" disabled={isSaving || !genres.length || Boolean(genreError) || (isEditing && !editingEditionId) || uploadingCovers.front || uploadingCovers.back || rotatingCovers.front || rotatingCovers.back} startIcon={isSaving ? <CircularProgress size={18} /> : undefined}>
+            <Button ref={saveButtonRef} type="submit" variant="contained" size="large" disabled={isSaving || !genres.length || Boolean(genreError) || (isEditing && !editingEditionId) || uploadingCovers.front || uploadingCovers.back || rotatingCovers.front || rotatingCovers.back} startIcon={isSaving ? <CircularProgress size={18} /> : undefined}>
               {isSaving ? 'Saving...' : isEditing ? 'Save changes' : 'Save to collection'}
             </Button>
             {isEditing
