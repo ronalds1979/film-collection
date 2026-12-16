@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Box, Button, Card, CardActionArea, CardActions, CardContent, CardMedia, Chip, CircularProgress, Container, FormControl, Grid, IconButton, InputAdornment, InputLabel, List, ListItem, ListItemButton, ListItemText, MenuItem, Paper, Select, Skeleton, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography, Alert } from '@mui/material';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
 import DashboardRoundedIcon from '@mui/icons-material/DashboardRounded';
@@ -59,6 +59,8 @@ export function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const retriedRef = useRef(false);
+  const retryButtonRef = useRef<HTMLButtonElement>(null);
   // ⚡ Bolt: /api/movies?limit=4 already returns the top 4 alphabetized movies from SQLite
   const topAlphabetizedMovies = movies;
 
@@ -96,10 +98,30 @@ export function DashboardPage() {
     };
 
     void loadDashboard();
-    return () => {
+    useEffect(() => {
+    if (!retriedRef.current || isLoading) return;
+    retriedRef.current = false;
+    if (loadError) {
+      retryButtonRef.current?.focus();
+    } else {
+      document.getElementById('main-content')?.focus({ preventScroll: true });
+    }
+  }, [isLoading, loadError]);
+
+  return () => {
       cancelled = true;
     };
   }, [reloadToken]);
+
+  useEffect(() => {
+    if (!retriedRef.current || isLoading) return;
+    retriedRef.current = false;
+    if (loadError) {
+      retryButtonRef.current?.focus();
+    } else {
+      document.getElementById('main-content')?.focus({ preventScroll: true });
+    }
+  }, [isLoading, loadError]);
 
   return (
     <Container maxWidth="xl" sx={{ py: { xs: 2.5, sm: 4 }, px: { xs: 1.5, sm: 3 } }}>
@@ -116,9 +138,19 @@ export function DashboardPage() {
         {loadError && (
           <Alert
             severity="error"
+            role="alert"
             action={
-              <Button color="inherit" size="small" onClick={() => setReloadToken((n) => n + 1)}>
-                Retry
+              <Button
+                ref={retryButtonRef}
+                color="inherit"
+                size="small"
+                disabled={isLoading}
+                onClick={() => {
+                  retriedRef.current = true;
+                  setReloadToken((n) => n + 1);
+                }}
+              >
+                {isLoading ? 'Retrying...' : 'Retry'}
               </Button>
             }
           >

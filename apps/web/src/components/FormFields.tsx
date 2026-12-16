@@ -565,7 +565,16 @@ export const UploadField = memo(function UploadField({ label, value, uploading, 
         </Alert>
       )}
       {uploadStatus?.severity === 'error' && value && (
-        <Button fullWidth size="small" onClick={onRetry} sx={{ mt: 0.5 }}>
+        <Button
+          fullWidth
+          size="small"
+          disabled={busy}
+          onClick={() => {
+            onRetry();
+            captureButtonRef.current?.focus();
+          }}
+          sx={{ mt: 0.5 }}
+        >
           Retry {cleanLower} upload
         </Button>
       )}
