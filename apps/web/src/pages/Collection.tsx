@@ -713,10 +713,15 @@ export function CollectionPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [genreError, setGenreError] = useState<string | null>(null);
+  const [isLoadingGenres, setIsLoadingGenres] = useState(true);
   const [reloadToken, setReloadToken] = useState(0);
   const [searchTerm, setSearchTerm] = useState('');
   const deferredSearchTerm = useDeferredValue(searchTerm);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const listContainerRef = useRef<HTMLDivElement>(null);
+  const pendingShowMoreFocusIndexRef = useRef<number | null>(null);
+  const genreRetriedRef = useRef(false);
+  const genreRetryButtonRef = useRef<HTMLButtonElement>(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [genreFilter, setGenreFilter] = useState('all');
   const [displayMode, setDisplayMode] = useState<'table' | 'carousel'>('table');
@@ -818,6 +823,7 @@ export function CollectionPage() {
     };
     void loadMovies();
     const loadGenres = async () => {
+      setIsLoadingGenres(true);
       try {
         const response = await fetch(`${API_BASE}/genres`);
         const payload = await response.json() as Genre[] | { message?: string };
@@ -828,6 +834,8 @@ export function CollectionPage() {
         if (!cancelled) setGenres(payload);
       } catch (error) {
         if (!cancelled) setGenreError(error instanceof Error ? error.message : 'Film genres could not be loaded.');
+      } finally {
+        if (!cancelled) setIsLoadingGenres(false);
       }
     };
     void loadGenres();
@@ -904,6 +912,30 @@ export function CollectionPage() {
   const handleRetry = useCallback(() => {
     setReloadToken((n) => n + 1);
   }, []);
+  const handleGenreRetry = useCallback(() => {
+    genreRetriedRef.current = true;
+    setReloadToken((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!genreRetriedRef.current || isLoadingGenres) return;
+    genreRetriedRef.current = false;
+    if (genres.length > 0 && !genreError) {
+      document.getElementById('collection-genre-select')?.focus();
+    } else if (genreError) {
+      genreRetryButtonRef.current?.focus();
+    }
+  }, [genres.length, genreError, isLoadingGenres]);
+
+  useEffect(() => {
+    const focusIndex = pendingShowMoreFocusIndexRef.current;
+    if (focusIndex === null) return;
+    pendingShowMoreFocusIndexRef.current = null;
+    const itemButtons = listContainerRef.current?.querySelectorAll<HTMLElement>(
+      'tbody tr button, [aria-label="Collection movie list"] button',
+    );
+    (itemButtons?.[focusIndex] ?? searchInputRef.current)?.focus();
+  }, [visibleCount]);
   const handleStatusChange = useCallback((event: SelectChangeEvent<string>) => {
     setStatusFilter(event.target.value);
   }, []);
@@ -977,7 +1009,7 @@ export function CollectionPage() {
 
   return (
     <Container maxWidth="xl" sx={{ py: { xs: 2.5, sm: 4 }, px: { xs: 1.5, sm: 3 } }}>
-      <Stack spacing={3}>
+      <Stack ref={listContainerRef} spacing={3}>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} spacing={2}>
           <Box>
             <Typography variant="h4" component="h1" sx={{ fontWeight: 800 }}>Collection library</Typography>
@@ -997,7 +1029,10 @@ export function CollectionPage() {
             severity="success"
             role="status"
             aria-live="polite"
-            onClose={() => setSavedBanner(null)}
+            onClose={() => {
+              setSavedBanner(null);
+              searchInputRef.current?.focus();
+            }}
           >
             {savedBanner}
           </Alert>
@@ -1058,8 +1093,8 @@ export function CollectionPage() {
               severity="warning"
               sx={{ mt: 1.5 }}
               action={
-                <Button color="inherit" size="small" onClick={handleRetry}>
-                  Retry
+                <Button ref={genreRetryButtonRef} color="inherit" size="small" disabled={isLoadingGenres} onClick={handleGenreRetry}>
+                  {isLoadingGenres ? 'Retrying...' : 'Retry'}
                 </Button>
               }
             >
@@ -1158,7 +1193,16 @@ export function CollectionPage() {
           )}
           {displayedRows.length > visibleCount && (
             <Stack alignItems="center" sx={{ pt: 1 }}>
-              <Button variant="outlined" onClick={() => setVisibleCount((prev) => prev + COLLECTION_PAGE_SIZE)}>
+              <Button
+                variant="outlined"
+                onClick={() => {
+                  const nextCount = visibleCount + COLLECTION_PAGE_SIZE;
+                  if (nextCount >= displayedRows.length) {
+                    pendingShowMoreFocusIndexRef.current = visibleCount;
+                  }
+                  setVisibleCount(nextCount);
+                }}
+              >
                 Show more ({displayedRows.length - visibleCount} remaining)
               </Button>
             </Stack>
