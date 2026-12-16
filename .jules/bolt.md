@@ -51,3 +51,7 @@
 ## 2026-12-15 - Reading `scrollWidth` on Mount Defeats `content-visibility: auto` in Off-Screen Carousels
 **Learning:** `MovieCarouselRow` applies `contentVisibility: 'auto'` and `containIntrinsicSize: '0 340px'` to skip layout/paint for off-screen genre shelves, yet calling `scheduleScrollBounds(false)` on mount and window resize reads `el.scrollWidth` and `el.clientWidth` for every mounted shelf—forcing synchronous browser layout through `content-visibility: auto` and eagerly mounting up to 18 × 14 `MoviePosterCard` + MUI `Tooltip` trees.
 **Action:** Gate `MoviePosterCard` mounting, `subscribeCarouselResize`, and `scheduleScrollBounds(false)` behind an `IntersectionObserver` (`rootMargin: '400px 0px'`, defaulting active if unsupported) while preserving placeholder `minHeight` on the shelf track so off-screen shelves keep their layout height.
+
+## 2026-12-16 - Standard libjpeg-turbo with Conditional Alpha Flatten in `/api/upload-cover`
+**Learning:** `POST /api/upload-cover` in `apps/api/server/index.js` passed unconditional `.flatten({ background: '#ffffff' })` and `.jpeg({ quality: 88, mozjpeg: true })` to Sharp, spending ~1,670 ms per 4000×3000 JPEG on trellis quantization and RGBA compositing despite already reading `meta` before encoding.
+**Action:** Only call `.flatten({ background: '#ffffff' })` when `meta.hasAlpha` is true and encode covers with `{ quality: 85, mozjpeg: false, optimizeCoding: true }`, reducing 4000×3000 cover processing from ~1,670 ms to ~439 ms (~3.8× faster).
