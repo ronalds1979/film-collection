@@ -1,6 +1,6 @@
 import { cleanupReplacedCoverFiles, prisma, seedGenres, verifyUploadedCoversExist } from '../services/db.js';
 import { ingestMovieSchema, isSafeHttpsUrl, isValidRecordId, updateMovieSchema } from '../schemas/movie.js';
-import { lookupMetadata, readBoundedJson } from '../services/metadata.js';
+import { lookupMetadata, readBoundedJson, sanitizeMetadataText } from '../services/metadata.js';
 import { isValidRetailBarcode } from '../ocr.js';
 
 // ⚡ Bolt: Cache static genres in memory and bound external UPCItemDB lookups
@@ -505,7 +505,7 @@ export const getBarcodeMetadata = async (req, res, next) => {
           ...catalogResults,
           ...liveResults.filter((live) => (
             !(live.id && catalogIds.has(live.id))
-            && !catalogTitles.has((live.title || '').trim().toLowerCase())
+            && !catalogTitles.has((typeof live.title === 'string' ? live.title : '').trim().toLowerCase())
           )),
         ];
       }
@@ -534,8 +534,11 @@ export const getBarcodeMetadata = async (req, res, next) => {
       productData = await readBoundedJson(productResponse);
       setCachedUpc(barcode, productData);
     }
-    const product = Array.isArray(productData.items) ? productData.items[0] : null;
-    if (!product?.title) {
+    const product = Array.isArray(productData?.items) && productData.items[0] && typeof productData.items[0] === 'object'
+      ? productData.items[0]
+      : null;
+    const productTitle = sanitizeMetadataText(product?.title, { maxLength: 300 });
+    if (!productTitle) {
       return res.json({
         success: true,
         barcode,
@@ -545,12 +548,12 @@ export const getBarcodeMetadata = async (req, res, next) => {
       });
     }
 
-    const metadata = await lookupMetadata(product.title);
+    const metadata = await lookupMetadata(productTitle);
     const rawPoster = Array.isArray(product.images) ? product.images[0] : null;
     const productResult = {
-      title: product.title,
-      originalTitle: product.title,
-      overview: product.description || '',
+      title: productTitle,
+      originalTitle: productTitle,
+      overview: sanitizeMetadataText(product.description, { maxLength: 4000, multiline: true }),
       poster_path: typeof rawPoster === 'string' && isSafeHttpsUrl(rawPoster) ? rawPoster : null,
       source: 'upcitemdb',
     };
@@ -562,7 +565,7 @@ export const getBarcodeMetadata = async (req, res, next) => {
       success: true,
       barcode,
       source: metadata.status === 200 && metadata.payload.results.length ? 'upcitemdb+live-metadata' : 'upcitemdb',
-      message: `Barcode product match: ${product.title}. Review the title and metadata before applying.`,
+      message: `Barcode product match: ${productTitle}. Review the title and metadata before applying.`,
       results,
     });
   } catch (error) {

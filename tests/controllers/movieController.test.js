@@ -6,7 +6,7 @@ import path from 'path';
 import { once } from 'node:events';
 import { updateMovie } from '../../apps/api/server/controllers/movieController.js';
 import { ingestMovieSchema, isSafeHttpUrl, isSafeHttpsUrl, MAX_DB_INT32, updateMovieSchema } from '../../apps/api/server/schemas/movie.js';
-import { readBoundedJson, toTmdbResult } from '../../apps/api/server/services/metadata.js';
+import { readBoundedJson, sanitizeMetadataText, toTmdbResult } from '../../apps/api/server/services/metadata.js';
 
 test('updateMovie validation', async (t) => {
   await t.test('should return 400 if movie ID is not a number', async () => {
@@ -586,6 +586,52 @@ test('32-bit integer ID bounds reject overflowing movieId and editionId values w
     });
     assert.equal(putRes.status, 400);
   } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await prisma.$disconnect().catch(() => {});
+  }
+});
+
+test('external metadata sanitization strips control/Bidi chars and guards non-string barcode product titles', async () => {
+  assert.equal(sanitizeMetadataText('Matrix\u202E\x07\nReloaded'), 'MatrixReloaded');
+  assert.equal(sanitizeMetadataText({ bad: true }), '');
+
+  const sanitizedTmdb = toTmdbResult({
+    id: 603,
+    title: '  The Matrix\u202E\x00  ',
+    overview: 'Line 1\nLine 2\u2066\x07',
+    release_date: '1999-03-31\u202E',
+  });
+  assert.equal(sanitizedTmdb.title, 'The Matrix');
+  assert.equal(sanitizedTmdb.overview, 'Line 1\nLine 2');
+  assert.equal(sanitizedTmdb.release_date, '1999-03-31');
+
+  const { app, prisma } = await import('../../apps/api/server/index.js');
+  const origFindMany = prisma.edition.findMany;
+  const origFetch = globalThis.fetch;
+  prisma.edition.findMany = async () => [];
+  globalThis.fetch = async (input) => {
+    const url = input instanceof URL ? input : new URL(typeof input === 'string' ? input : input.url);
+    if (url.hostname === 'api.upcitemdb.com') {
+      return new Response(JSON.stringify({ items: [{ title: { nested: 'evil' } }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return origFetch(input);
+  };
+
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const res = await origFetch(`http://127.0.0.1:${address.port}/api/metadata/barcode?barcode=012345678905`);
+    assert.equal(res.status, 200);
+    const payload = await res.json();
+    assert.deepEqual(payload.results, []);
+  } finally {
+    globalThis.fetch = origFetch;
+    prisma.edition.findMany = origFindMany;
     await new Promise((resolve) => server.close(resolve));
     await prisma.$disconnect().catch(() => {});
   }

@@ -5,6 +5,15 @@ const MAX_CACHE_SIZE = 200;
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const SAFE_TMDB_IMAGE_PATH = /^\/[A-Za-z0-9._-]+\.(?:jpg|jpeg|png|webp)$/i;
 const SAFE_IMDB_ID = /^tt\d{1,12}$/i;
+// 🛡️ Sentinel: Strip C0/C1 control chars and Unicode Bidi override/isolate chars from untrusted external API strings
+const UNSAFE_INLINE_CONTROL_REGEX = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const UNSAFE_MULTILINE_CONTROL_REGEX = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+export const sanitizeMetadataText = (value, { maxLength = 300, multiline = false } = {}) => {
+  if (typeof value !== 'string') return '';
+  const pattern = multiline ? UNSAFE_MULTILINE_CONTROL_REGEX : UNSAFE_INLINE_CONTROL_REGEX;
+  return value.replace(pattern, '').trim().slice(0, maxLength);
+};
 const metadataCache = new Map();
 const inFlightLookups = new Map();
 
@@ -77,19 +86,34 @@ const sanitizeImdbId = (value) => {
   return SAFE_IMDB_ID.test(trimmed) ? trimmed : null;
 };
 
-export const toTmdbResult = (item) => ({
-  id: item.id,
-  title: item.title || item.name || 'Untitled',
-  original_title: item.original_title || item.originalTitle || null,
-  originalTitle: item.original_title || item.originalTitle || null,
-  release_date: item.release_date || item.first_air_date || null,
-  releaseDate: item.release_date || item.first_air_date || null,
-  overview: item.overview || item.synopsis || '',
-  poster_path: sanitizeTmdbImagePath(item.poster_path),
-  backdrop_path: sanitizeTmdbImagePath(item.backdrop_path),
-  imdb_id: sanitizeImdbId(item.imdb_id),
-  source: 'tmdb',
-});
+export const toTmdbResult = (item) => {
+  const safeItem = item && typeof item === 'object' ? item : {};
+  const title = sanitizeMetadataText(safeItem.title, { maxLength: 300 })
+    || sanitizeMetadataText(safeItem.name, { maxLength: 300 })
+    || 'Untitled';
+  const originalTitle = sanitizeMetadataText(safeItem.original_title, { maxLength: 300 })
+    || sanitizeMetadataText(safeItem.originalTitle, { maxLength: 300 })
+    || null;
+  const releaseDate = sanitizeMetadataText(safeItem.release_date, { maxLength: 64 })
+    || sanitizeMetadataText(safeItem.first_air_date, { maxLength: 64 })
+    || null;
+  const overview = sanitizeMetadataText(safeItem.overview, { maxLength: 4000, multiline: true })
+    || sanitizeMetadataText(safeItem.synopsis, { maxLength: 4000, multiline: true });
+
+  return {
+    id: safeItem.id,
+    title,
+    original_title: originalTitle,
+    originalTitle,
+    release_date: releaseDate,
+    releaseDate,
+    overview,
+    poster_path: sanitizeTmdbImagePath(safeItem.poster_path),
+    backdrop_path: sanitizeTmdbImagePath(safeItem.backdrop_path),
+    imdb_id: sanitizeImdbId(safeItem.imdb_id),
+    source: 'tmdb',
+  };
+};
 
 export const lookupMetadata = async (rawQuery) => {
   const query = String(rawQuery || '').trim().slice(0, 200);
@@ -170,12 +194,18 @@ export const lookupMetadata = async (rawQuery) => {
       const items = [];
       if (Array.isArray(data.Search)) {
         for (const item of data.Search) {
+          if (!item || typeof item !== 'object') continue;
+          const title = sanitizeMetadataText(item.Title, { maxLength: 300 });
+          if (!title) continue;
+          const year = sanitizeMetadataText(item.Year, { maxLength: 64 }) || null;
+          const overview = sanitizeMetadataText(item.Plot, { maxLength: 4000, multiline: true })
+            || sanitizeMetadataText(item.Type, { maxLength: 64 });
           items.push({
-            title: item.Title,
-            originalTitle: item.Title,
-            release_date: item.Year || null,
-            releaseDate: item.Year || null,
-            overview: item.Plot || item.Type || '',
+            title,
+            originalTitle: title,
+            release_date: year,
+            releaseDate: year,
+            overview,
             poster_path: item.Poster && item.Poster !== 'N/A' && isSafeHttpsUrl(item.Poster) ? item.Poster : null,
             imdb_id: sanitizeImdbId(item.imdbID),
             source: 'imdb',
