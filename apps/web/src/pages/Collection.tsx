@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState, useMemo, useRef, useDeferredValue } from 'react';
+import { memo, RefObject, useCallback, useEffect, useState, useMemo, useRef, useDeferredValue } from 'react';
 import { Box, Button, Card, CardActionArea, CardContent, CardMedia, Chip, CircularProgress, Container, FormControl, InputAdornment, InputLabel, MenuItem, Paper, Select, SelectChangeEvent, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography, Alert, IconButton, useMediaQuery, useTheme } from '@mui/material';
 import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import SearchIcon from '@mui/icons-material/Search';
@@ -80,11 +80,12 @@ const CollectionMobileCard = memo(function CollectionMobileCard({ movie, edition
   );
 });
 
-const CollectionMobileCards = memo(function CollectionMobileCards({ rows, isLoading, loadError, onRetry, onSelect, hasActiveFilters, onClearFilters, collectionView }: {
+const CollectionMobileCards = memo(function CollectionMobileCards({ rows, isLoading, loadError, onRetry, retryButtonRef, onSelect, hasActiveFilters, onClearFilters, collectionView }: {
   rows: Array<{ movie: Movie; edition?: Edition }>;
   isLoading: boolean;
   loadError: string | null;
   onRetry?: () => void;
+  retryButtonRef?: RefObject<HTMLButtonElement>;
   onSelect: (movie: Movie, edition?: Edition) => void;
   hasActiveFilters?: boolean;
   onClearFilters?: () => void;
@@ -103,11 +104,12 @@ const CollectionMobileCards = memo(function CollectionMobileCards({ rows, isLoad
     return (
       <Alert
         severity="error"
+        role="alert"
         sx={{ display: { xs: 'flex', md: 'none' } }}
         action={
           onRetry ? (
-            <Button color="inherit" size="small" onClick={onRetry}>
-              Retry
+            <Button ref={retryButtonRef} color="inherit" size="small" disabled={isLoading} onClick={onRetry}>
+              {isLoading ? 'Retrying...' : 'Retry'}
             </Button>
           ) : undefined
         }
@@ -536,11 +538,12 @@ const CollectionTableRow = memo(function CollectionTableRow({ movie, edition, on
 });
 
 // ⚡ Bolt: Memoize desktop table so synchronous searchTerm keystrokes don't re-render all visible MUI TableRows
-const CollectionTable = memo(function CollectionTable({ rows, isLoading, loadError, onRetry, onSelect, hasActiveFilters, onClearFilters, collectionView }: {
+const CollectionTable = memo(function CollectionTable({ rows, isLoading, loadError, onRetry, retryButtonRef, onSelect, hasActiveFilters, onClearFilters, collectionView }: {
   rows: Array<{ movie: Movie; edition?: Edition }>;
   isLoading: boolean;
   loadError: string | null;
   onRetry: () => void;
+  retryButtonRef: RefObject<HTMLButtonElement>;
   onSelect: (movie: Movie, edition?: Edition) => void;
   hasActiveFilters: boolean;
   onClearFilters: () => void;
@@ -576,9 +579,10 @@ const CollectionTable = memo(function CollectionTable({ rows, isLoading, loadErr
               <TableCell colSpan={7}>
                 <Alert
                   severity="error"
+                  role="alert"
                   action={
-                    <Button color="inherit" size="small" onClick={onRetry}>
-                      Retry
+                    <Button ref={retryButtonRef} color="inherit" size="small" disabled={isLoading} onClick={onRetry}>
+                      {isLoading ? 'Retrying...' : 'Retry'}
                     </Button>
                   }
                 >
@@ -722,6 +726,8 @@ export function CollectionPage() {
   const pendingShowMoreFocusIndexRef = useRef<number | null>(null);
   const genreRetriedRef = useRef(false);
   const genreRetryButtonRef = useRef<HTMLButtonElement>(null);
+  const retriedRef = useRef(false);
+  const retryButtonRef = useRef<HTMLButtonElement>(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [genreFilter, setGenreFilter] = useState('all');
   const [displayMode, setDisplayMode] = useState<'table' | 'carousel'>('table');
@@ -910,12 +916,23 @@ export function CollectionPage() {
     searchInputRef.current?.focus();
   }, []);
   const handleRetry = useCallback(() => {
+    retriedRef.current = true;
     setReloadToken((n) => n + 1);
   }, []);
   const handleGenreRetry = useCallback(() => {
     genreRetriedRef.current = true;
     setReloadToken((n) => n + 1);
   }, []);
+
+  useEffect(() => {
+    if (!retriedRef.current || isLoading) return;
+    retriedRef.current = false;
+    if (loadError) {
+      retryButtonRef.current?.focus();
+    } else {
+      searchInputRef.current?.focus();
+    }
+  }, [isLoading, loadError]);
 
   useEffect(() => {
     if (!genreRetriedRef.current || isLoadingGenres) return;
@@ -1130,9 +1147,10 @@ export function CollectionPage() {
             {loadError && (
               <Alert
                 severity="error"
+                role="alert"
                 action={
-                  <Button color="inherit" size="small" onClick={() => setReloadToken((n) => n + 1)}>
-                    Retry
+                  <Button ref={retryButtonRef} color="inherit" size="small" disabled={isLoading} onClick={handleRetry}>
+                    {isLoading ? 'Retrying...' : 'Retry'}
                   </Button>
                 }
               >
@@ -1174,6 +1192,7 @@ export function CollectionPage() {
               isLoading={isLoading}
               loadError={loadError}
               onRetry={handleRetry}
+              retryButtonRef={retryButtonRef}
               onSelect={handleSelectRow}
               hasActiveFilters={hasActiveEmptyFilters}
               onClearFilters={clearFilters}
@@ -1185,6 +1204,7 @@ export function CollectionPage() {
               isLoading={isLoading}
               loadError={loadError}
               onRetry={handleRetry}
+              retryButtonRef={retryButtonRef}
               onSelect={handleSelectRow}
               hasActiveFilters={hasActiveEmptyFilters}
               onClearFilters={clearFilters}

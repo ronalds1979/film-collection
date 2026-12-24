@@ -98,17 +98,7 @@ export function DashboardPage() {
     };
 
     void loadDashboard();
-    useEffect(() => {
-    if (!retriedRef.current || isLoading) return;
-    retriedRef.current = false;
-    if (loadError) {
-      retryButtonRef.current?.focus();
-    } else {
-      document.getElementById('main-content')?.focus({ preventScroll: true });
-    }
-  }, [isLoading, loadError]);
-
-  return () => {
+    return () => {
       cancelled = true;
     };
   }, [reloadToken]);
