@@ -141,3 +141,8 @@
 **Vulnerability:** `toTmdbResult()` and `fetchOmdb()` (`apps/api/server/services/metadata.js`), plus `GET /api/metadata/barcode` (`apps/api/server/index.js` and `apps/api/server/controllers/movieController.js`), forwarded third-party title, date, and overview fields without verifying string types, stripping C0/C1 control or Unicode Bidi override/isolate characters, or capping lengths.
 **Learning:** Sanitizing only external image URLs and IMDb IDs leaves upstream JSON text fields able to inject Bidi-spoofed titles/descriptions, trigger `TypeError`s in `.trim()` deduplication filters, or pass non-string objects to React if an external API returns unexpected JSON shapes.
 **Prevention:** Enforce `sanitizeMetadataText()` (type check, C0/C1 + Bidi stripping, trim, and bounded slice) across `toTmdbResult()`, `fetchOmdb()`, and UPCItemDB product handling in both `index.js` and `movieController.js`.
+
+## 2026-12-24 - Unsanitized & Unbounded ZXing CODE_128/CODE_39 Barcode Output
+**Vulnerability:** `recognizeBarcode()` (`apps/api/server/ocr.js`) and `POST /api/barcode/read` (`apps/api/server/index.js`) returned raw `detectedBarcode.value` strings without stripping C0/C1 control or Unicode Bidi chars or enforcing the 64-char schema cap.
+**Learning:** While the Tesseract OCR fallback (`extractBarcodeCandidates`) filters to 8–14 digit retail barcodes, ZXing enables `CODE_128` and `CODE_39`, which decode arbitrary ASCII payloads.
+**Prevention:** Pass ZXing barcode output through `sanitizeBarcodeValue()` (`sanitizeMetadataText(..., { maxLength: 64 })`) in both `ocr.js` and `POST /api/barcode/read`.

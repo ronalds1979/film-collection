@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { updateMovie } from '../../apps/api/server/controllers/movieController.js';
 import { ingestMovieSchema, isSafeHttpUrl, isSafeHttpsUrl, MAX_DB_INT32, updateMovieSchema } from '../../apps/api/server/schemas/movie.js';
 import { readBoundedJson, sanitizeMetadataText, toTmdbResult } from '../../apps/api/server/services/metadata.js';
+import { sanitizeBarcodeValue } from '../../apps/api/server/ocr.js';
 
 test('updateMovie validation', async (t) => {
   await t.test('should return 400 if movie ID is not a number', async () => {
@@ -635,4 +636,10 @@ test('external metadata sanitization strips control/Bidi chars and guards non-st
     await new Promise((resolve) => server.close(resolve));
     await prisma.$disconnect().catch(() => {});
   }
+});
+
+test('sanitizeBarcodeValue strips control/Bidi chars and caps length at 64 chars', () => {
+  assert.equal(sanitizeBarcodeValue('  0123\u202E456\x07\n78905  '), '012345678905');
+  assert.equal(sanitizeBarcodeValue('A'.repeat(120)).length, 64);
+  assert.equal(sanitizeBarcodeValue('\x00\u202E\u2066'), '');
 });

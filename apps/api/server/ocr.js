@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import { createWorker, PSM } from 'tesseract.js';
 import zxing from '@zxing/library';
+import { sanitizeMetadataText } from './services/metadata.js';
 const {
   BarcodeFormat,
   BinaryBitmap,
@@ -303,15 +304,19 @@ export const detectBarcode = async (imagePath) => {
   return detectBarcodeFromBuffer(luma, width, height);
 };
 
+export const sanitizeBarcodeValue = (value) => sanitizeMetadataText(value, { maxLength: 64 });
+
 export const recognizeBarcode = async (imagePath) => {
   const { luma, width, height } = await prepareBarcodeGrayscale(imagePath, 'scan');
   const detectedBarcode = detectBarcodeFromBuffer(luma, width, height);
-  if (detectedBarcode) {
+  // 🛡️ Sentinel: Strip C0/C1 control and Unicode Bidi chars and cap length on free-form CODE_128/CODE_39 ZXing output
+  const sanitizedBarcode = detectedBarcode ? sanitizeBarcodeValue(detectedBarcode.value) : '';
+  if (sanitizedBarcode) {
     return {
-      barcode: detectedBarcode.value,
+      barcode: sanitizedBarcode,
       barcodeFormat: detectedBarcode.format,
       barcodeSource: 'zxing',
-      barcodeValidated: isValidRetailBarcode(detectedBarcode.value),
+      barcodeValidated: isValidRetailBarcode(sanitizedBarcode),
     };
   }
 

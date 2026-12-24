@@ -642,7 +642,8 @@ app.post('/api/barcode/read', heavyEndpointLimiter, barcodeUpload.single('image'
 
   try {
     const scan = await recognizeBarcode(req.file.buffer);
-    if (!scan.barcode) {
+    const barcode = sanitizeMetadataText(scan.barcode, { maxLength: 64 });
+    if (!barcode) {
       res.json({
         success: true,
         found: false,
@@ -654,10 +655,10 @@ app.post('/api/barcode/read', heavyEndpointLimiter, barcodeUpload.single('image'
     res.json({
       success: true,
       found: true,
-      barcode: scan.barcode,
+      barcode,
       format: scan.barcodeFormat,
       source: scan.barcodeSource,
-      validated: isValidRetailBarcode(scan.barcode),
+      validated: isValidRetailBarcode(barcode),
     });
   } catch (error) {
     if (error?.status === 429) {
