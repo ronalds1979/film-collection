@@ -31,12 +31,28 @@ const optionalAmount = (label, max) => z.preprocess(
     .nullable(),
 );
 
-const textIdentifier = (field) => z
-  .string({ invalid_type_error: `${field} must be a text identifier.` })
-  .trim()
-  .max(64)
-  .optional()
-  .nullable();
+// 🛡️ Sentinel: Strip C0/C1 control chars and Unicode Bidi override/isolate chars from ingested movie/edition strings
+const UNSAFE_INLINE_TEXT_REGEX = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const UNSAFE_MULTILINE_TEXT_REGEX = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+const stripUnsafeText = (val, multiline = false) => (
+  typeof val === 'string'
+    ? val.replace(multiline ? UNSAFE_MULTILINE_TEXT_REGEX : UNSAFE_INLINE_TEXT_REGEX, '').trim()
+    : val
+);
+
+const optionalText = (max, { multiline = false } = {}) => z.preprocess(
+  (val) => stripUnsafeText(val, multiline),
+  z.string().max(max).optional().nullable(),
+);
+
+const textIdentifier = (field) => z.preprocess(
+  (val) => stripUnsafeText(val),
+  z.string({ invalid_type_error: `${field} must be a text identifier.` })
+    .max(64)
+    .optional()
+    .nullable(),
+);
 
 const optionalBoolean = (field) => z
   .boolean({ invalid_type_error: `${field} must be a boolean value.` })
@@ -181,32 +197,38 @@ const safePosterSchema = z
   .nullable();
 
 export const ingestMovieSchema = z.object({
-  title: z.string({
-    required_error: 'A movie title is required.',
-    invalid_type_error: 'title must be a text value.',
-  }).trim().min(1, 'A movie title is required.').max(300),
-  originalTitle: z.string().trim().max(300).optional().nullable(),
-  alternativeTitle: z.string().trim().max(300).optional().nullable(),
+  title: z.preprocess(
+    (val) => stripUnsafeText(val),
+    z.string({
+      required_error: 'A movie title is required.',
+      invalid_type_error: 'title must be a text value.',
+    }).min(1, 'A movie title is required.').max(300),
+  ),
+  originalTitle: optionalText(300),
+  alternativeTitle: optionalText(300),
   releaseYear: optionalWholeNumber('Release year', 9999),
-  releaseDate: z.string().trim().max(64).optional().nullable(),
+  releaseDate: optionalText(64),
   countryId: textIdentifier('countryId'),
   durationMinutes: optionalWholeNumber('Duration', 10000),
-  synopsis: z.string().trim().max(10000).optional().nullable(),
+  synopsis: optionalText(10000, { multiline: true }),
   originalLanguageId: textIdentifier('originalLanguageId'),
-  ageRating: z.string().trim().max(64).optional().nullable(),
+  ageRating: optionalText(64),
   personalRating: optionalWholeNumber('Personal rating', 10),
   favorite: optionalBoolean('favorite'),
-  watchedStatus: z.string().trim().max(64).optional().nullable().default('unwatched'),
-  watchedDate: z.string().trim().max(64).optional().nullable(),
+  watchedStatus: optionalText(64).default('unwatched'),
+  watchedDate: optionalText(64),
   rewatchFlag: optionalBoolean('rewatchFlag'),
-  notes: z.string().trim().max(10000).optional().nullable(),
+  notes: optionalText(10000, { multiline: true }),
   posterPath: safePosterSchema,
-  imdbId: z.string().trim().max(64).optional().nullable(),
-  tmdbId: z.string().trim().max(64).optional().nullable(),
+  imdbId: optionalText(64),
+  tmdbId: optionalText(64),
   imdbUrl: safeUrlSchema,
   tmdbUrl: safeUrlSchema,
   genreIds: z.array(
-    z.string({ invalid_type_error: 'genreIds must be an array of genre identifiers.' }).max(64),
+    z.preprocess(
+      (val) => stripUnsafeText(val),
+      z.string({ invalid_type_error: 'genreIds must be an array of genre identifiers.' }).max(64),
+    ),
     { invalid_type_error: 'genreIds must be an array of genre identifiers.' },
   ).max(50).optional().default([]),
 
@@ -216,17 +238,17 @@ export const ingestMovieSchema = z.object({
   distributorId: textIdentifier('distributorId'),
   countryEditionId: textIdentifier('countryEditionId'),
   editionYear: optionalWholeNumber('Edition year', 9999),
-  region: z.string().trim().max(64).optional().nullable(),
-  barcode: z.string().trim().max(64).optional().nullable(),
-  catalogNumber: z.string().trim().max(128).optional().nullable(),
+  region: optionalText(64),
+  barcode: optionalText(64),
+  catalogNumber: optionalText(128),
   steelbook: optionalBoolean('steelbook'),
   slipcover: optionalBoolean('slipcover'),
   digibook: optionalBoolean('digibook'),
   booklet: optionalBoolean('booklet'),
   posterIncluded: optionalBoolean('posterIncluded'),
   discCount: optionalWholeNumber('Disc count', 1000),
-  condition: z.string().trim().max(64).optional().nullable(),
-  purchaseDate: z.string().trim().max(64).optional().nullable(),
+  condition: optionalText(64),
+  purchaseDate: optionalText(64),
   purchasePrice: optionalAmount('Purchase price', 1000000),
   estimatedValue: optionalAmount('Estimated value', 1000000),
   locationId: textIdentifier('locationId'),
@@ -234,7 +256,7 @@ export const ingestMovieSchema = z.object({
   frontCoverPath: coverPathSchema,
   backCoverPath: coverPathSchema,
   spineImagePath: coverPathSchema,
-  editionNotes: z.string().trim().max(10000).optional().nullable(),
+  editionNotes: optionalText(10000, { multiline: true }),
 });
 
 // 🛡️ Sentinel: Bound database integer IDs to signed 32-bit INT max so oversized IDs fail validation instead of crashing Prisma with 500 errors

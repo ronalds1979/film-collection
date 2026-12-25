@@ -643,3 +643,22 @@ test('sanitizeBarcodeValue strips control/Bidi chars and caps length at 64 chars
   assert.equal(sanitizeBarcodeValue('A'.repeat(120)).length, 64);
   assert.equal(sanitizeBarcodeValue('\x00\u202E\u2066'), '');
 });
+
+test('ingestMovieSchema and updateMovieSchema strip control/Bidi chars while preserving multiline notes', () => {
+  const onlyUnsafeTitle = ingestMovieSchema.safeParse({ title: '\x00\u202E\u2066' });
+  assert.equal(onlyUnsafeTitle.success, false);
+  assert.equal(onlyUnsafeTitle.error.errors[0].message, 'A movie title is required.');
+
+  const parsed = updateMovieSchema.safeParse({
+    editionId: 1,
+    title: '  Heat\u202E\x07\n ',
+    barcode: '0123\u202E456\x00',
+    synopsis: 'Line 1\nLine 2\u2066\x07',
+    editionNotes: 'Keep\nnewlines\u202E\x00',
+  });
+  assert.equal(parsed.success, true);
+  assert.equal(parsed.data.title, 'Heat');
+  assert.equal(parsed.data.barcode, '0123456');
+  assert.equal(parsed.data.synopsis, 'Line 1\nLine 2');
+  assert.equal(parsed.data.editionNotes, 'Keep\nnewlines');
+});
