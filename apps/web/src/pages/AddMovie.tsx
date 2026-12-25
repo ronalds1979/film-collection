@@ -275,6 +275,8 @@ export function AddMoviePage() {
   const [isLoadingMovie, setIsLoadingMovie] = useState(isEditing);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadMovieToken, setReloadMovieToken] = useState(0);
+  const loadRetriedRef = useRef(false);
+  const loadRetryButtonRef = useRef<HTMLButtonElement>(null);
   const [isSaving, setIsSaving] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const justResetRef = useRef(false);
@@ -470,6 +472,16 @@ export function AddMoviePage() {
       cancelled = true;
     };
   }, [isEditing, movieId, searchParams, reloadMovieToken]);
+
+  useEffect(() => {
+    if (!loadRetriedRef.current || isLoadingMovie) return;
+    loadRetriedRef.current = false;
+    if (loadError) {
+      loadRetryButtonRef.current?.focus();
+    } else {
+      document.getElementById('main-content')?.focus({ preventScroll: true });
+    }
+  }, [isLoadingMovie, loadError]);
 
   const updateForm = useCallback((field: string, value: string | boolean | string[]) => {
     setForm((current) => {
@@ -1021,11 +1033,21 @@ export function AddMoviePage() {
         {isEditing && loadError ? (
           <Alert
             severity="error"
+            role="alert"
             sx={{ mb: 3 }}
             action={
               <Stack direction="row" spacing={1}>
-                <Button color="inherit" size="small" onClick={() => setReloadMovieToken((n) => n + 1)}>
-                  Retry
+                <Button
+                  ref={loadRetryButtonRef}
+                  color="inherit"
+                  size="small"
+                  disabled={isLoadingMovie}
+                  onClick={() => {
+                    loadRetriedRef.current = true;
+                    setReloadMovieToken((n) => n + 1);
+                  }}
+                >
+                  {isLoadingMovie ? 'Retrying...' : 'Retry'}
                 </Button>
                 <Button color="inherit" size="small" onClick={() => navigate('/collection')}>
                   Back to collection
